@@ -7,7 +7,9 @@ import logging
 from typing import override
 
 import voluptuous as vol
+from dohome.api import discover
 from dohome.exc.base import DoHomeException
+from dohome.transport import UDPBroadcast
 from dohome.types.device import encode_device_id
 from homeassistant.config_entries import ConfigEntry, ConfigFlow, OptionsFlow
 from homeassistant.core import callback
@@ -18,6 +20,7 @@ from .const import CONF_HOST, CONF_INFO, CONF_MAC, DOMAIN
 from .coordinator import DoHomeCoordinator
 
 _LOGGER = logging.getLogger(__name__)
+DISCOVERY_TIMEOUT = 5
 
 
 def _normalize_mac(value: str | None) -> str | None:
@@ -65,31 +68,87 @@ class DoHomeRGBMacConfigFlow(ConfigFlow, domain=DOMAIN):
         coordinator = DoHomeCoordinator(host, None)
         return await coordinator.async_get_device_info()
 
+    async def _async_discover_by_mac(
+        self, mac: str
+    ) -> tuple[str, dict[str, object]] | None:
+        """Locate an already-online lamp with DoHome's native UDP discovery."""
+        transport = UDPBroadcast(read_timeout=2)
+        try:
+            async with asyncio.timeout(DISCOVERY_TIMEOUT):
+                responses = await discover(transport)
+        except (TimeoutError, OSError, ValueError) as err:
+            _LOGGER.debug("DoHome UDP discovery did not complete: %s", err)
+            return None
+        finally:
+            transport.close()
+
+        # Only devices that answer the DoHome broadcast are contacted. This is
+        # protocol discovery, not a scan across addresses on the local network.
+        for response in responses:
+            host = response["sta_ip"]
+            try:
+                info = await self._async_probe(host)
+            except (
+                TimeoutError,
+                DoHomeException,
+                OSError,
+                asyncio.IncompleteReadError,
+            ):
+                continue
+            if _mac_from_device_info(info) == mac:
+                return host, info
+        return None
+
     @override
     async def async_step_user(self, user_input: dict[str, str] | None = None):
         """Request a reachable IP address or hostname."""
         errors: dict[str, str] = {}
         if user_input is not None:
-            host = user_input[CONF_HOST].strip()
-            try:
-                info = await self._async_probe(host)
-            except TimeoutError:
-                errors["base"] = "timeout"
-            except (DoHomeException, OSError, asyncio.IncompleteReadError):
-                errors["base"] = "cannot_connect"
-            else:
-                unique_id = encode_device_id(info["hardware"])
+            host = user_input.get(CONF_HOST, "").strip()
+            provided_mac = _normalize_mac(user_input.get(CONF_MAC))
+            if not host and not user_input.get(CONF_MAC):
+                errors["base"] = "missing_connection_details"
+            elif user_input.get(CONF_MAC) and provided_mac is None:
+                errors["base"] = "invalid_mac"
+            elif not host and provided_mac is not None:
+                discovered = await self._async_discover_by_mac(provided_mac)
+                if discovered is None:
+                    await self.async_set_unique_id(f"mac_{provided_mac}")
+                    self._abort_if_unique_id_configured()
+                    return self.async_create_entry(
+                        title=provided_mac,
+                        data={CONF_MAC: provided_mac},
+                    )
+                self._host, self._info = discovered
+                unique_id = encode_device_id(self._info["hardware"])
                 await self.async_set_unique_id(unique_id)
                 self._abort_if_unique_id_configured()
-                self._host = host
-                self._info = info
-                mac = _mac_from_device_info(info)
-                if mac:
-                    return self._async_create_config_entry(mac)
-                return await self.async_step_mac()
+                return self._async_create_config_entry(provided_mac)
+            elif host:
+                try:
+                    info = await self._async_probe(host)
+                except TimeoutError:
+                    errors["base"] = "timeout"
+                except (DoHomeException, OSError, asyncio.IncompleteReadError):
+                    errors["base"] = "cannot_connect"
+                else:
+                    unique_id = encode_device_id(info["hardware"])
+                    await self.async_set_unique_id(unique_id)
+                    self._abort_if_unique_id_configured()
+                    self._host = host
+                    self._info = info
+                    mac = provided_mac or _mac_from_device_info(info)
+                    if mac:
+                        return self._async_create_config_entry(mac)
+                    return await self.async_step_mac()
         return self.async_show_form(
             step_id="user",
-            data_schema=vol.Schema({vol.Required(CONF_HOST): str}),
+            data_schema=vol.Schema(
+                {
+                    vol.Optional(CONF_HOST): str,
+                    vol.Optional(CONF_MAC): str,
+                }
+            ),
             errors=errors,
         )
 
@@ -139,11 +198,20 @@ class DoHomeRGBMacConfigFlow(ConfigFlow, domain=DOMAIN):
         if entry is None:
             return self.async_abort(reason="unknown_dhcp_device")
         new_host = discovery_info.ip
-        if entry.data[CONF_HOST] == new_host:
+        if entry.data.get(CONF_HOST) == new_host and CONF_INFO in entry.data:
             return self.async_abort(reason="already_configured")
-        old_host = entry.data[CONF_HOST]
+        old_host = entry.data.get(CONF_HOST, "awaiting DHCP")
+        new_data = {**entry.data, CONF_HOST: new_host, CONF_MAC: mac}
+        try:
+            info = await self._async_probe(new_host)
+        except (TimeoutError, DoHomeException, OSError, asyncio.IncompleteReadError):
+            info = None
+        if info is not None:
+            new_data[CONF_INFO] = info
         self.hass.config_entries.async_update_entry(
-            entry, data={**entry.data, CONF_HOST: new_host, CONF_MAC: mac}
+            entry,
+            data=new_data,
+            unique_id=(encode_device_id(info["hardware"]) if info else entry.unique_id),
         )
         _LOGGER.info(
             "Updated device address after DHCP discovery: %s -> %s",

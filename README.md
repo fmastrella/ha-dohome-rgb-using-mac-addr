@@ -43,9 +43,9 @@ Copy `custom_components/dohome_rgb_mac` to `/config/custom_components/dohome_rgb
 
 ## Configuration and MAC discovery
 
-1. Enter the lamp's current IP address or hostname.
-2. The integration tests the local DoHome connection and reads its hardware identity.
-3. It uses a MAC reported by the device API when available. Home Assistant has no supported general IP-to-MAC/ARP lookup API for a manual flow, so if the device does not report one it asks for it explicitly.
+1. Enter the lamp's current IP address or hostname, or enter only its MAC address.
+2. With MAC only, the integration sends one local DoHome UDP broadcast. An online compatible lamp replies with its current IP; the integration verifies the returned hardware MAC before enrollment.
+3. If no lamp responds, it creates a MAC-only entry and waits for the next Home Assistant DHCP discovery for that MAC.
 4. Find the MAC in your router, the Home Assistant DHCP browser, or the device details. Common forms (`AA:BB:CC:DD:EE:FF`, `aa-bb-cc-dd-ee-ff`, `aabbccddeeff`) are normalized by Home Assistant.
 
 The MAC is not exposed as a separate entity. It is registered as the device's network connection in the Device Registry.

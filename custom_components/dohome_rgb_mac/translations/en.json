@@ -1,10 +1,10 @@
 {
   "config": {
     "step": {
-      "user": {"title": "Connect to DoHome light", "data": {"host": "IP address or hostname"}},
+      "user": {"title": "Connect to DoHome light", "description": "Enter the current IP address or hostname, or enter only a MAC address to locate an online DoHome light through local UDP discovery. If it cannot be found now, Home Assistant will wait for DHCP discovery.", "data": {"host": "IP address or hostname (optional)", "mac_address": "MAC address (optional)"}},
       "mac": {"title": "MAC address required", "description": "Home Assistant connected to {host}, but could not determine its MAC address. Find it in your router, the Home Assistant DHCP browser, or the device details.", "data": {"mac_address": "MAC address"}}
     },
-    "error": {"cannot_connect": "Connection refused or device not found", "timeout": "Timed out while connecting to the device", "invalid_mac": "The MAC address is invalid", "unknown": "Unexpected error"},
+    "error": {"cannot_connect": "Connection refused or device not found", "timeout": "Timed out while connecting to the device", "invalid_mac": "The MAC address is invalid", "unknown": "Unexpected error", "missing_connection_details": "Enter an IP address, hostname, or MAC address"},
     "abort": {"already_configured": "This device is already configured", "address_updated": "The device address was updated after DHCP discovery", "unknown_dhcp_device": "The DHCP device is not configured by this integration", "invalid_dhcp_mac": "DHCP discovery did not provide a usable MAC address"}
   },
   "options": {"step": {"init": {"title": "DoHome connection settings", "data": {"host": "Current IP address or hostname", "mac_address": "MAC address"}}}, "error": {"invalid_mac": "The MAC address is invalid"}}
