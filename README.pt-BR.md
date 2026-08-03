@@ -64,6 +64,12 @@ Após cada tentativa, a própria tela mostra quantos registros DHCP, rastreadore
 
 O campo de sub-rede serve somente para a descoberta. Ele não altera o Home Assistant, a VirtualBox, o roteador nem a configuração de rede da lâmpada.
 
+### Diagnóstico do probe de protocolo
+
+Para cada candidato TCP, a descoberta usa o mesmo handshake `APIClient.get_device_info()` da biblioteca `dohome-api` usado pela integração original: abre TCP na porta `5555`, envia `{"cmd":4}\r\n`, lê a resposta, confere os códigos de comando/resultado e interpreta o ID do dispositivo e o tipo de lâmpada compatível. O probe usa timeout de conexão de 2,5 segundos, timeout de leitura de 4,5 segundos e limite total de 8 segundos.
+
+Com o log DEBUG ativado, a integração registra o IP de cada candidato, tempo TCP, resultado da escrita, resposta bruta limitada a 256 bytes, campos interpretados pelo parser e o motivo explícito da rejeição. O relatório conta separadamente timeouts de leitura, pacotes inválidos, respostas não suportadas, campos ausentes, erros de parsing, desconexões inesperadas, exceções da biblioteca e erros desconhecidos.
+
 O MAC não é exposto como uma entidade separada. Ele é registrado como conexão de rede do dispositivo no Device Registry.
 
 ## Comportamento com IP dinâmico

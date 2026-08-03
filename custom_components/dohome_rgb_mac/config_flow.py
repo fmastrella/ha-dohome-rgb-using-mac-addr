@@ -15,7 +15,7 @@ from homeassistant.core import callback
 from homeassistant.helpers.service_info.dhcp import DhcpServiceInfo
 
 from .const import CONF_HOST, CONF_INFO, CONF_MAC, CONF_SUBNET, DOMAIN
-from .coordinator import DoHomeCoordinator
+from .coordinator import DoHomeCoordinator, ProtocolProbeTelemetry
 from .discovery import DiscoveryReport, DoHomeDiscoveryEngine
 from .discovery import mac_from_device_info as _mac_from_device_info
 from .discovery import normalize_mac as _normalize_mac
@@ -38,8 +38,10 @@ class DoHomeRGBMacConfigFlow(ConfigFlow, domain=DOMAIN):
         self._discovery_subnet: IPv4Network | None = None
 
     @staticmethod
-    async def _async_probe(host: str) -> dict[str, object]:
-        coordinator = DoHomeCoordinator(host, None)
+    async def _async_probe(
+        host: str, telemetry: ProtocolProbeTelemetry | None = None
+    ) -> dict[str, object]:
+        coordinator = DoHomeCoordinator(host, None, probe_telemetry=telemetry)
         return await coordinator.async_get_device_info()
 
     async def _async_discover_by_mac(
@@ -68,7 +70,7 @@ class DoHomeRGBMacConfigFlow(ConfigFlow, domain=DOMAIN):
             _LOGGER.warning(
                 "No compatible DoHome lights were found; DHCP=%d trackers=%d "
                 "UDP=%d candidates=%d TCP-open=%d scanned=%d networks=%s "
-                "broadcasts=%s",
+                "broadcasts=%s protocol-failures=%s",
                 result.report.dhcp_records,
                 result.report.tracker_candidates,
                 result.report.udp_responses,
@@ -77,6 +79,7 @@ class DoHomeRGBMacConfigFlow(ConfigFlow, domain=DOMAIN):
                 result.report.scanned_hosts,
                 result.report.scanned_networks or result.report.enabled_networks,
                 result.report.broadcast_targets_detail,
+                result.report.failure_counts,
             )
         return len(self._discovered)
 
@@ -190,7 +193,10 @@ class DoHomeRGBMacConfigFlow(ConfigFlow, domain=DOMAIN):
             return self._async_create_config_entry(mac)
 
         choices = {
-            device_id: f"{info['hardware']['type']} (…{mac[-5:]})"
+            # This is an explicit, local user selection screen. Showing the full
+            # MAC lets users distinguish identical lamps without exposing it in
+            # regular logs or diagnostics.
+            device_id: f"{info['hardware']['type']} ({mac})"
             for device_id, (_, info, mac) in self._discovered.items()
         }
         return self.async_show_form(

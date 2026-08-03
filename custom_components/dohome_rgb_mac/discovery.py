@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
 import re
 from collections.abc import Awaitable, Callable
@@ -10,6 +11,12 @@ from dataclasses import dataclass, field
 from ipaddress import IPv4Address, IPv4Network, ip_address, ip_network
 
 from dohome.api import discover
+from dohome.exc import (
+    CommandCodeInvalid,
+    CommandCodeNotFound,
+    ResponseCodeInvalid,
+    ResponseCodeNotFound,
+)
 from dohome.exc.base import DoHomeException
 from dohome.transport import UDPBroadcast
 from dohome.types.device import DeviceType, encode_device_id
@@ -18,13 +25,14 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.device_registry import format_mac
 
 from .const import DOHOME_TCP_PORT
+from .coordinator import ProtocolProbeTelemetry
 
 _LOGGER = logging.getLogger(__name__)
 
 DISCOVERY_READ_TIMEOUT = 5
 DISCOVERY_TIMEOUT = DISCOVERY_READ_TIMEOUT + 2
 PORT_CHECK_TIMEOUT = 0.75
-PROBE_TIMEOUT = 7
+PROBE_TIMEOUT = 8
 PORT_CHECK_CONCURRENCY = 64
 PROBE_CONCURRENCY = 8
 MAX_SCAN_HOSTS_PER_NETWORK = 1024
@@ -32,7 +40,11 @@ MAX_TOTAL_SCAN_HOSTS = 2048
 GLOBAL_BROADCAST_ADDRESS = "255.255.255.255"
 
 type DeviceInfo = dict[str, object]
-type ProbeDevice = Callable[[str], Awaitable[DeviceInfo]]
+type ProbeDevice = Callable[[str, ProtocolProbeTelemetry], Awaitable[DeviceInfo]]
+
+
+class UnsupportedDoHomeResponseError(ValueError):
+    """The protocol replied, but not as a compatible DoHome light."""
 
 
 def normalize_mac(value: str | None) -> str | None:
@@ -83,9 +95,16 @@ class DiscoveryReport:
     scanned_hosts: int = 0
     skipped_networks: int = 0
     validated_devices: int = 0
+    valid_protocol_responses: int = 0
+    failure_counts: dict[str, int] = field(default_factory=dict)
     enabled_networks: tuple[str, ...] = ()
     scanned_networks: tuple[str, ...] = ()
     broadcast_targets_detail: tuple[str, ...] = ()
+
+    def add_failure(self, reason: str) -> None:
+        """Count one explicit, user-actionable candidate rejection reason."""
+        self.rejected_hosts += 1
+        self.failure_counts[reason] = self.failure_counts.get(reason, 0) + 1
 
     def placeholders(self) -> dict[str, str]:
         """Return values suitable for config-flow description placeholders."""
@@ -101,6 +120,23 @@ class DiscoveryReport:
             "scanned": str(self.scanned_hosts),
             "skipped": str(self.skipped_networks),
             "found": str(self.validated_devices),
+            "valid_responses": str(self.valid_protocol_responses),
+            "connection_refused": str(self.failure_counts.get("connection_refused", 0)),
+            "connection_timeout": str(self.failure_counts.get("connection_timeout", 0)),
+            "read_timeout": str(self.failure_counts.get("read_timeout", 0)),
+            "invalid_packet": str(self.failure_counts.get("invalid_packet", 0)),
+            "unsupported_response": str(
+                self.failure_counts.get("unsupported_response", 0)
+            ),
+            "missing_fields": str(self.failure_counts.get("missing_fields", 0)),
+            "parse_error": str(self.failure_counts.get("parse_error", 0)),
+            "unexpected_disconnect": str(
+                self.failure_counts.get("unexpected_disconnect", 0)
+            ),
+            "library_exception": str(
+                self.failure_counts.get("library_exception", 0)
+            ),
+            "unknown_error": str(self.failure_counts.get("unknown_error", 0)),
             "networks": ", ".join(self.enabled_networks) or "none",
             "scanned_networks": ", ".join(self.scanned_networks) or "none",
             "broadcast_targets_detail": ", ".join(self.broadcast_targets_detail)
@@ -178,6 +214,11 @@ class DoHomeDiscoveryEngine:
             self._report.validated_devices,
             self._report.enabled_networks,
             self._report.scanned_networks,
+        )
+        _LOGGER.debug(
+            "DoHome protocol validation summary: valid=%d failures=%s",
+            self._report.valid_protocol_responses,
+            self._report.failure_counts,
         )
         return DiscoveryResult(devices, self._report)
 
@@ -324,9 +365,19 @@ class DoHomeDiscoveryEngine:
             async with semaphore:
                 try:
                     async with asyncio.timeout(PORT_CHECK_TIMEOUT):
+                        connected_at = asyncio.get_running_loop().time()
                         _, writer = await asyncio.open_connection(host, DOHOME_TCP_PORT)
                 except (TimeoutError, OSError):
                     return host, False
+                elapsed_ms = round(
+                    (asyncio.get_running_loop().time() - connected_at) * 1000
+                )
+                _LOGGER.debug(
+                    "DoHome candidate %s:%d accepted TCP connection in %d ms",
+                    host,
+                    DOHOME_TCP_PORT,
+                    elapsed_ms,
+                )
                 writer.close()
                 try:
                     await writer.wait_closed()
@@ -350,19 +401,60 @@ class DoHomeDiscoveryEngine:
         """Accept only hosts completing a compatible DoHome handshake."""
         semaphore = asyncio.Semaphore(PROBE_CONCURRENCY)
 
+        def _reason_for_exception(
+            err: Exception, telemetry: ProtocolProbeTelemetry
+        ) -> str:
+            if telemetry.failure_reasons:
+                return telemetry.failure_reasons[-1]
+            if isinstance(err, (UnicodeDecodeError, json.JSONDecodeError)):
+                return "invalid_packet"
+            if isinstance(err, UnsupportedDoHomeResponseError):
+                return "unsupported_response"
+            if isinstance(
+                err,
+                (
+                    CommandCodeInvalid,
+                    CommandCodeNotFound,
+                    ResponseCodeInvalid,
+                    ResponseCodeNotFound,
+                ),
+            ):
+                return "unsupported_response"
+            if isinstance(err, KeyError):
+                return "missing_fields"
+            if isinstance(err, ValueError):
+                return "parse_error"
+            if isinstance(err, asyncio.IncompleteReadError):
+                return "unexpected_disconnect"
+            if isinstance(err, DoHomeException):
+                return "library_exception"
+            if isinstance(err, TimeoutError):
+                return "read_timeout"
+            return "unknown_error"
+
         async def _validate(host: str) -> DiscoveredDevice | None:
             async with semaphore:
                 self._report.probed_hosts += 1
+                telemetry = ProtocolProbeTelemetry(host)
+                _LOGGER.debug("Starting DoHome protocol probe for %s", host)
                 try:
                     async with asyncio.timeout(PROBE_TIMEOUT):
-                        info = await self._probe(host)
+                        info = await self._probe(host, telemetry)
+                    _LOGGER.debug(
+                        "DoHome protocol response received from %s; fields=%s",
+                        host,
+                        ",".join(sorted(info)),
+                    )
                     hardware = info["hardware"]
                     mac = mac_from_device_info(info)
                     if not isinstance(hardware, dict) or mac is None:
-                        raise ValueError("missing hardware identity")
+                        raise KeyError("missing hardware identity")
                     if hardware.get("type") not in DeviceType:
-                        raise ValueError("unsupported device type")
+                        raise UnsupportedDoHomeResponseError(
+                            "unsupported DoHome device type"
+                        )
                     device_id = encode_device_id(hardware)
+                    self._report.valid_protocol_responses += 1
                 except (
                     KeyError,
                     TimeoutError,
@@ -371,11 +463,23 @@ class DoHomeDiscoveryEngine:
                     asyncio.IncompleteReadError,
                     ValueError,
                 ) as err:
-                    self._report.rejected_hosts += 1
-                    _LOGGER.debug("Rejected discovery candidate at %s: %s", host, err)
+                    reason = _reason_for_exception(err, telemetry)
+                    self._report.add_failure(reason)
+                    _LOGGER.debug(
+                        "Rejected DoHome candidate %s; reason=%s exception=%s: %s; "
+                        "TCP=%s write=%s bytes=%d raw_hex=%s",
+                        host,
+                        reason,
+                        type(err).__name__,
+                        err,
+                        telemetry.tcp_connected,
+                        telemetry.write_succeeded,
+                        telemetry.bytes_received,
+                        telemetry.response_hex or "none",
+                    )
                     return None
                 if target_mac is not None and mac != target_mac:
-                    self._report.rejected_hosts += 1
+                    self._report.add_failure("unsupported_response")
                     _LOGGER.debug(
                         "Rejected DoHome device at %s because MAC %s does not match",
                         host,

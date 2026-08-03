@@ -140,6 +140,12 @@ async def test_network_discovery_lists_validated_lights(hass):
     assert result["step_id"] == "discovery"
     assert result["description_placeholders"]["dhcp"] == "12"
     assert result["description_placeholders"]["found"] == "1"
+    assert any(
+        "AA:BB:CC:DD:EE:FF" in choice
+        for choice in result["data_schema"].schema[
+            next(iter(result["data_schema"].schema))
+        ].container.values()
+    )
 
     result = await hass.config_entries.flow.async_configure(
         result["flow_id"],

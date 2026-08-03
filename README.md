@@ -64,6 +64,12 @@ After each attempt, the form reports DHCP records, trackers, broadcasts, UDP res
 
 The subnet field is a discovery aid only. It does not change Home Assistant, VirtualBox, your router, or the lamp network configuration.
 
+### Protocol-probe diagnostics
+
+For every TCP candidate, discovery uses the same `dohome-api` `APIClient.get_device_info()` handshake as the original integration: it opens TCP port `5555`, sends `{"cmd":4}\r\n`, reads the response, checks the command/result codes, and parses the device ID and supported light type. The probe uses a 2.5-second connect timeout, a 4.5-second read timeout, and an 8-second total limit.
+
+With DEBUG logging enabled, the integration records each candidate IP, TCP timing, write status, bounded raw response (up to 256 bytes), parser fields, and an explicit rejection reason. The report separately counts read timeouts, invalid packets, unsupported responses, missing fields, parse errors, unexpected disconnects, library exceptions, and unknown errors.
+
 The MAC is not exposed as a separate entity. It is registered as the device's network connection in the Device Registry.
 
 ## Dynamic IP behavior
