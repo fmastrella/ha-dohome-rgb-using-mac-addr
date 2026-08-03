@@ -1,0 +1,12 @@
+name: Bug report
+description: Report a reproducible problem with a local DoHome device.
+body:
+  - type: textarea
+    attributes:
+      label: What happened?
+    validations:
+      required: true
+  - type: textarea
+    attributes:
+      label: Diagnostics
+      description: Remove any information you do not want to share.

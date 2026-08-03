@@ -1,0 +1,11 @@
+{
+  "config": {
+    "step": {
+      "user": {"title": "Conectar à lâmpada DoHome", "data": {"host": "Endereço IP ou nome do host"}},
+      "mac": {"title": "Endereço MAC necessário", "description": "O Home Assistant se conectou a {host}, mas não conseguiu determinar o endereço MAC. Encontre-o no roteador, no navegador DHCP do Home Assistant ou nos detalhes do dispositivo.", "data": {"mac_address": "Endereço MAC"}}
+    },
+    "error": {"cannot_connect": "Conexão recusada ou dispositivo não encontrado", "timeout": "O tempo de conexão com o dispositivo expirou", "invalid_mac": "O endereço MAC é inválido", "unknown": "Erro desconhecido"},
+    "abort": {"already_configured": "Este dispositivo já está configurado", "address_updated": "O endereço do dispositivo foi atualizado após a descoberta DHCP", "unknown_dhcp_device": "O dispositivo DHCP não está configurado por esta integração", "invalid_dhcp_mac": "A descoberta DHCP não forneceu um endereço MAC utilizável"}
+  },
+  "options": {"step": {"init": {"title": "Configurações da conexão DoHome", "data": {"host": "Endereço IP ou nome do host atual", "mac_address": "Endereço MAC"}}}, "error": {"invalid_mac": "O endereço MAC é inválido"}}
+}
