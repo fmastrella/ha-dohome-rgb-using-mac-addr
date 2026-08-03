@@ -152,6 +152,7 @@ async def test_network_discovery_lists_validated_lights(hass):
         user_input={"device": device_id},
     )
     assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert result["title"] == "DoHome 192.0.2.10"
     assert result["data"][CONF_HOST] == "192.0.2.10"
     assert result["data"][CONF_MAC] == "aa:bb:cc:dd:ee:ff"
 
@@ -303,6 +304,7 @@ async def test_dhcp_new_address_updates_existing_entry(hass):
         )
     assert result["reason"] == "address_updated"
     assert entry.data[CONF_HOST] == "192.0.2.20"
+    assert entry.title == "DoHome 192.0.2.20"
     reload.assert_awaited_once_with(entry.entry_id)
 
 
@@ -355,6 +357,7 @@ async def test_options_flow_saves_host_and_reloads(hass):
         )
     assert result["type"] is FlowResultType.CREATE_ENTRY
     assert entry.data[CONF_HOST] == "192.0.2.10"
+    assert entry.title == "DoHome 192.0.2.10"
     assert entry.data[CONF_MAC] == "aa:bb:cc:dd:ee:ff"
     assert entry.data[CONF_SUBNET] == "192.168.70.0/24"
     assert entry.data[CONF_INFO] == info

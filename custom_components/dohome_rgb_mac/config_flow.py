@@ -25,6 +25,11 @@ _LOGGER = logging.getLogger(__name__)
 CONF_DEEP_DISCOVER = "deep_discover"
 
 
+def _entry_title(host: str) -> str:
+    """Return the consistent user-facing title for a discovered device."""
+    return f"DoHome {host}"
+
+
 class DoHomeRGBMacConfigFlow(ConfigFlow, domain=DOMAIN):
     """Handle configuration and registered-device DHCP updates."""
 
@@ -271,7 +276,7 @@ class DoHomeRGBMacConfigFlow(ConfigFlow, domain=DOMAIN):
         ):
             return self.async_abort(reason="already_configured")
         return self.async_create_entry(
-            title=self._host,
+            title=_entry_title(self._host),
             data={
                 CONF_HOST: self._host,
                 CONF_MAC: normalized_mac,
@@ -314,6 +319,7 @@ class DoHomeRGBMacConfigFlow(ConfigFlow, domain=DOMAIN):
         self.hass.config_entries.async_update_entry(
             entry,
             data=new_data,
+            title=_entry_title(new_host),
             unique_id=(encode_device_id(info["hardware"]) if info else entry.unique_id),
         )
         _LOGGER.info(
@@ -374,6 +380,7 @@ class DoHomeRGBMacOptionsFlow(OptionsFlow):
                     self.hass.config_entries.async_update_entry(
                         self.config_entry,
                         data=new_data,
+                        title=_entry_title(host),
                         unique_id=encode_device_id(info["hardware"]),
                     )
                     await self.hass.config_entries.async_reload(
