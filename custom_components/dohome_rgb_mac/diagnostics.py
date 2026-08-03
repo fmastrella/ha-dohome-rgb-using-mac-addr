@@ -13,7 +13,10 @@ from .const import CONF_HOST, CONF_MAC, INTEGRATION_VERSION
 
 def _redact_mac(mac: str) -> str:
     """Show enough of a MAC to correlate reports without disclosing it."""
-    normalized = format_mac(mac)
+    try:
+        normalized = format_mac(mac)
+    except ValueError:
+        return "unknown"
     return f"**:**:**:{normalized[-8:]}"
 
 
@@ -26,8 +29,8 @@ async def async_get_config_entry_diagnostics(
     hardware = info.get("hardware", {})
     return {
         "entry_id": entry.entry_id,
-        "host": entry.data[CONF_HOST],
-        "mac": _redact_mac(entry.data[CONF_MAC]),
+        "host": entry.data.get(CONF_HOST),
+        "mac": _redact_mac(entry.data.get(CONF_MAC, "unknown")),
         "connection_state": runtime.coordinator.connection_state,
         "device": {
             "model_type": str(hardware.get("type", "unknown")),

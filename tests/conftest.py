@@ -5,6 +5,12 @@ from unittest.mock import AsyncMock, patch
 import pytest
 
 
+@pytest.fixture(autouse=True)
+def auto_enable_custom_integrations(enable_custom_integrations):
+    """Allow Home Assistant to load this repository's custom component."""
+    yield
+
+
 @pytest.fixture
 def mock_dohome_client():
     """Patch the protocol client used by the coordinator."""

@@ -1,11 +1,11 @@
 """Tests for manual setup and DHCP address changes."""
 
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import AsyncMock, patch
 
 import pytest
 from dohome.types.device import DeviceType, encode_device_id
-from homeassistant.config_entries import ConfigEntry
 from homeassistant.data_entry_flow import FlowResultType
+from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.dohome_rgb_mac.config_flow import _normalize_mac
 from custom_components.dohome_rgb_mac.const import (
@@ -14,14 +14,19 @@ from custom_components.dohome_rgb_mac.const import (
     CONF_MAC,
     DOMAIN,
 )
+from custom_components.dohome_rgb_mac.discovery import (
+    DiscoveredDevice,
+    DiscoveryReport,
+    DiscoveryResult,
+)
 
 
 @pytest.mark.parametrize(
     ("source", "expected"),
     [
-        ("AA:BB:CC:DD:EE:FF", "AA:BB:CC:DD:EE:FF"),
-        ("aa-bb-cc-dd-ee-ff", "AA:BB:CC:DD:EE:FF"),
-        ("aabbccddeeff", "AA:BB:CC:DD:EE:FF"),
+        ("AA:BB:CC:DD:EE:FF", "aa:bb:cc:dd:ee:ff"),
+        ("aa-bb-cc-dd-ee-ff", "aa:bb:cc:dd:ee:ff"),
+        ("aabbccddeeff", "aa:bb:cc:dd:ee:ff"),
         ("not-a-mac", None),
     ],
 )
@@ -79,22 +84,25 @@ async def test_network_discovery_lists_validated_lights(hass):
             "type": DeviceType.RGBW_BULB,
             "chip": "ESP",
             "sid": "stable-sid",
-        }
+        },
+        "version": "1.0",
     }
-    transport = MagicMock()
-    with (
-        patch(
-            "custom_components.dohome_rgb_mac.config_flow.UDPBroadcast",
-            return_value=transport,
-        ),
-        patch(
-            "custom_components.dohome_rgb_mac.config_flow.discover",
-            new=AsyncMock(return_value=[{"sta_ip": "192.0.2.10"}]),
-        ),
-        patch(
-            "custom_components.dohome_rgb_mac.config_flow.DoHomeRGBMacConfigFlow._async_probe",
-            new=AsyncMock(return_value=info),
-        ),
+    device_id = encode_device_id(info["hardware"])
+    discovery_result = DiscoveryResult(
+        devices={
+            device_id: DiscoveredDevice(
+                host="192.0.2.10",
+                info=info,
+                mac="AA:BB:CC:DD:EE:FF",
+                device_id=device_id,
+                sources={"dhcp"},
+            )
+        },
+        report=DiscoveryReport(dhcp_records=12, validated_devices=1),
+    )
+    with patch(
+        "custom_components.dohome_rgb_mac.config_flow.DoHomeDiscoveryEngine.async_discover",
+        new=AsyncMock(return_value=discovery_result),
     ):
         result = await hass.config_entries.flow.async_init(
             DOMAIN, context={"source": "user"}
@@ -105,15 +113,36 @@ async def test_network_discovery_lists_validated_lights(hass):
 
     assert result["type"] is FlowResultType.FORM
     assert result["step_id"] == "discovery"
-    assert transport.close.called
+    assert result["description_placeholders"]["dhcp"] == "12"
+    assert result["description_placeholders"]["found"] == "1"
 
     result = await hass.config_entries.flow.async_configure(
         result["flow_id"],
-        user_input={"device": encode_device_id(info["hardware"])},
+        user_input={"device": device_id},
     )
     assert result["type"] is FlowResultType.CREATE_ENTRY
     assert result["data"][CONF_HOST] == "192.0.2.10"
-    assert result["data"][CONF_MAC] == "AA:BB:CC:DD:EE:FF"
+    assert result["data"][CONF_MAC] == "aa:bb:cc:dd:ee:ff"
+
+
+async def test_deep_discovery_is_explicit(hass):
+    """The active subnet search runs only when its own option is selected."""
+    with patch(
+        "custom_components.dohome_rgb_mac.config_flow.DoHomeDiscoveryEngine.async_discover",
+        new=AsyncMock(
+            return_value=DiscoveryResult({}, DiscoveryReport(scanned_hosts=254))
+        ),
+    ) as discover_lights:
+        result = await hass.config_entries.flow.async_init(
+            DOMAIN, context={"source": "user"}
+        )
+        result = await hass.config_entries.flow.async_configure(
+            result["flow_id"], user_input={"deep_discover": True}
+        )
+
+    discover_lights.assert_awaited_once_with(deep=True)
+    assert result["errors"]["base"] == "no_devices_found"
+    assert result["description_placeholders"]["scanned"] == "254"
 
 
 async def test_network_discovery_reports_when_no_lamp_is_found(hass):
@@ -135,23 +164,25 @@ async def test_network_discovery_reports_when_no_lamp_is_found(hass):
 
 async def test_dhcp_new_address_updates_existing_entry(hass):
     """A known MAC updates host once and reloads the same entry."""
-    entry = ConfigEntry(
-        version=1,
-        minor_version=1,
+    entry = MockConfigEntry(
         domain=DOMAIN,
         title="lamp",
         data={CONF_HOST: "192.0.2.10", CONF_MAC: "AA:BB:CC:DD:EE:FF", CONF_INFO: {}},
         source="user",
         unique_id="hardware-id",
-        discovery_keys=None,
         options={},
-        subentries_data={},
     )
     entry.add_to_hass(hass)
     discovery = type(
         "Discovery", (), {"macaddress": "aabbccddeeff", "ip": "192.0.2.20"}
     )()
-    with patch.object(hass.config_entries, "async_reload", new=AsyncMock()) as reload:
+    with (
+        patch.object(hass.config_entries, "async_reload", new=AsyncMock()) as reload,
+        patch(
+            "custom_components.dohome_rgb_mac.config_flow.DoHomeRGBMacConfigFlow._async_probe",
+            new=AsyncMock(side_effect=TimeoutError),
+        ),
+    ):
         result = await hass.config_entries.flow.async_init(
             DOMAIN, context={"source": "dhcp"}, data=discovery
         )
@@ -162,17 +193,13 @@ async def test_dhcp_new_address_updates_existing_entry(hass):
 
 async def test_options_flow_without_host_shows_empty_host(hass):
     """A MAC-only entry opens Configure without attempting direct key access."""
-    entry = ConfigEntry(
-        version=1,
-        minor_version=1,
+    entry = MockConfigEntry(
         domain=DOMAIN,
         title="AA:BB:CC:DD:EE:FF",
         data={CONF_MAC: "AA:BB:CC:DD:EE:FF"},
         source="user",
         unique_id="mac_AA:BB:CC:DD:EE:FF",
-        discovery_keys=None,
         options={},
-        subentries_data={},
     )
     entry.add_to_hass(hass)
     result = await hass.config_entries.options.async_init(entry.entry_id)
@@ -182,17 +209,13 @@ async def test_options_flow_without_host_shows_empty_host(hass):
 
 async def test_options_flow_saves_host_and_reloads(hass):
     """Manual completion preserves MAC, stores host and reloads the entry."""
-    entry = ConfigEntry(
-        version=1,
-        minor_version=1,
+    entry = MockConfigEntry(
         domain=DOMAIN,
         title="lamp",
         data={CONF_MAC: "AA:BB:CC:DD:EE:FF"},
         source="user",
         unique_id="mac_AA:BB:CC:DD:EE:FF",
-        discovery_keys=None,
         options={},
-        subentries_data={},
     )
     entry.add_to_hass(hass)
     info = {
@@ -213,6 +236,6 @@ async def test_options_flow_saves_host_and_reloads(hass):
         )
     assert result["type"] is FlowResultType.CREATE_ENTRY
     assert entry.data[CONF_HOST] == "192.0.2.10"
-    assert entry.data[CONF_MAC] == "AA:BB:CC:DD:EE:FF"
+    assert entry.data[CONF_MAC] == "aa:bb:cc:dd:ee:ff"
     assert entry.data[CONF_INFO] == info
     reload.assert_awaited_once_with(entry.entry_id)

@@ -3,12 +3,12 @@
     "step": {
       "user": {
         "title": "Connect to DoHome light",
-        "description": "Enter the current IP address or hostname, enter only a MAC address, or select network discovery. Discovery sends one local DoHome UDP broadcast and lists only validated compatible lights.",
-        "data": {"host": "IP address or hostname (optional)", "mac_address": "MAC address (optional)", "discover": "Discover DoHome lights on the local network"}
+        "description": "Enter the current IP address or hostname, enter only a MAC address, or use automatic discovery. Quick discovery checks Home Assistant's DHCP cache, device trackers, and native DoHome broadcasts on every enabled network interface. Deep discovery also checks TCP port 5555 across supported local subnets and runs only when requested.\n\nLast discovery — DHCP records: {dhcp}; tracker candidates: {trackers}; broadcasts: {broadcasts}; UDP replies: {udp}; candidate IPs: {candidates}; scanned hosts: {scanned}; open ports: {open_ports}; protocol probes: {probed}; rejected: {rejected}; skipped large networks: {skipped}; lights found: {found}.",
+        "data": {"host": "IP address or hostname (optional)", "mac_address": "MAC address (optional)", "discover": "Run quick automatic discovery", "deep_discover": "Run deep TCP discovery (slower)"}
       },
       "discovery": {
         "title": "Select a DoHome light",
-        "description": "These compatible DoHome lights responded to local discovery. Select the light to add.",
+        "description": "These compatible DoHome lights completed a valid protocol handshake. Select the light to add.\n\nDiscovery report — DHCP records: {dhcp}; tracker candidates: {trackers}; broadcasts: {broadcasts}; UDP replies: {udp}; candidate IPs: {candidates}; scanned hosts: {scanned}; open ports: {open_ports}; protocol probes: {probed}; rejected: {rejected}; skipped large networks: {skipped}; lights found: {found}.",
         "data": {"device": "Light"}
       },
       "mac": {

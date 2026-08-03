@@ -43,11 +43,15 @@ Copy `custom_components/dohome_rgb_mac` to `/config/custom_components/dohome_rgb
 
 ## Configuration and MAC discovery
 
-1. Enter the lamp's current IP address or hostname, enter only its MAC address, or select **Discover DoHome lights on the local network**.
-2. Optional network discovery sends one local DoHome UDP broadcast, then verifies each responder over TCP and lists only compatible DoHome light types. It never performs a network-wide IP scan.
-3. With MAC only, the integration uses the same native UDP discovery and verifies that the returned hardware MAC matches before enrollment.
-4. If no lamp responds to MAC-only setup, it creates a MAC-only entry and waits for the next Home Assistant DHCP discovery for that MAC.
-5. Find the MAC in your router, the Home Assistant DHCP browser, or the device details. Common forms (`AA:BB:CC:DD:EE:FF`, `aa-bb-cc-dd-ee-ff`, `aabbccddeeff`) are normalized by Home Assistant.
+1. Enter the current IP address or hostname, enter only a MAC, or select automatic discovery.
+2. **Quick discovery** checks Home Assistant's official DHCP cache and `device_tracker` states and broadcasts native DoHome discovery on every enabled IPv4 interface.
+3. **Deep discovery** adds an on-demand TCP search for DoHome port `5555`. It uses bounded concurrency and timeouts, invokes no shell or Nmap, and automatically skips networks larger than 1024 hosts.
+4. Every candidate must complete the DoHome handshake, provide a valid MAC and Hardware ID, and declare a compatible light type before it is offered for confirmation.
+5. With MAC only, the integration checks the quick sources and verifies that the returned hardware MAC matches.
+6. If no lamp responds to MAC-only setup, it creates a MAC-only entry and waits for the next Home Assistant DHCP discovery for that MAC.
+7. Common forms (`AA:BB:CC:DD:EE:FF`, `aa-bb-cc-dd-ee-ff`, `aabbccddeeff`) are normalized by Home Assistant.
+
+After each attempt, the form reports DHCP records, trackers, broadcasts, UDP responses, TCP candidates, rejections, and validated lights.
 
 The MAC is not exposed as a separate entity. It is registered as the device's network connection in the Device Registry.
 
@@ -75,6 +79,16 @@ Download diagnostics from the integration page when reporting an issue. It inclu
 - **Timeout:** verify Wi-Fi and retry; an offline lamp remains as an unavailable entity and is retried by polling.
 - **MAC not found:** enter the MAC manually from the router or DHCP browser.
 - **New IP not applied:** ensure Home Assistant's DHCP integration is loaded and that it sees the device's DHCP lease. Static IP changes are not DHCP events; update the host in integration options.
+- **Network discovery found no lights:** try deep discovery. Quick discovery uses the DHCP cache and directed broadcasts for all network interfaces selected in Home Assistant; deep discovery also checks TCP port `5555` across supported subnets. For more detail, temporarily enable:
+
+  ```yaml
+  logger:
+    logs:
+      custom_components.dohome_rgb_mac: debug
+      dohome: debug
+  ```
+
+  Restart Home Assistant, run discovery again, and open **Settings → System → Logs**. The messages record candidate sources, broadcasts, open ports, TCP validation, and discard reasons; MAC addresses are masked.
 
 ## Development
 

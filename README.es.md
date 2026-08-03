@@ -43,11 +43,15 @@ Copia `custom_components/dohome_rgb_mac` a `/config/custom_components/dohome_rgb
 
 ## Configuración y detección de MAC
 
-1. Introduce la IP o el nombre de host actual de la lámpara, solo la dirección MAC, o selecciona **Descubrir lámparas DoHome en la red local**.
-2. La detección de red opcional envía un único broadcast UDP local DoHome, valida cada respuesta por TCP y muestra únicamente tipos de lámpara DoHome compatibles. Nunca realiza un escaneo de IP de toda la red.
-3. Con solo la MAC, la integración usa el mismo descubrimiento UDP nativo y verifica que la MAC de hardware devuelta coincida antes del registro.
-4. Si ninguna lámpara responde al registro solo con MAC, se crea una entry solo con MAC que espera el próximo descubrimiento DHCP de Home Assistant para esa MAC.
-5. Busca la MAC en el router, en el navegador DHCP de Home Assistant o en los detalles del dispositivo. Los formatos habituales, como `AA:BB:CC:DD:EE:FF`, `aa-bb-cc-dd-ee-ff` y `aabbccddeeff`, se normalizan mediante Home Assistant.
+1. Introduce la IP o el nombre de host actual, solo la MAC, o selecciona la detección automática.
+2. La **detección rápida** consulta la caché DHCP oficial y los estados `device_tracker` de Home Assistant y envía broadcasts DoHome por cada interfaz IPv4 habilitada.
+3. La **detección profunda** añade una búsqueda TCP bajo demanda del puerto DoHome `5555`. Usa concurrencia y tiempos de espera limitados, no ejecuta shell ni Nmap y omite redes con más de 1024 hosts.
+4. Cada candidato debe completar el handshake DoHome, proporcionar MAC y Hardware ID válidos y declarar un tipo de lámpara compatible antes de mostrarse para confirmación.
+5. Con solo la MAC, la integración consulta las fuentes rápidas y verifica que la MAC de hardware devuelta coincida.
+6. Si ninguna lámpara responde al registro solo con MAC, se crea una entry solo con MAC que espera el próximo descubrimiento DHCP de Home Assistant para esa MAC.
+7. Los formatos habituales, como `AA:BB:CC:DD:EE:FF`, `aa-bb-cc-dd-ee-ff` y `aabbccddeeff`, se normalizan mediante Home Assistant.
+
+Después de cada intento, el formulario muestra registros DHCP, rastreadores, broadcasts, respuestas UDP, candidatos TCP, rechazos y lámparas validadas.
 
 La MAC no se expone como entidad independiente. Se registra como conexión de red del dispositivo en el Device Registry.
 
@@ -75,6 +79,16 @@ Descarga el diagnóstico desde la página de la integración al abrir una incide
 - **Tiempo de espera:** comprueba el Wi-Fi e inténtalo de nuevo. Una lámpara fuera de línea seguirá como entidad no disponible y se reintentará mediante sondeo.
 - **MAC no encontrada:** introdúcela manualmente desde el router o navegador DHCP.
 - **La nueva IP no se aplica:** confirma que la integración DHCP de Home Assistant esté cargada y vea el lease del dispositivo. Un cambio manual de IP estática no genera un evento DHCP; actualiza el host en las opciones de la integración.
+- **La detección de red no encontró lámparas:** prueba la detección profunda. La búsqueda rápida usa la caché DHCP y broadcasts dirigidos para todas las interfaces seleccionadas en Home Assistant; la profunda también comprueba el puerto TCP `5555` en las subredes compatibles. Para más detalle, activa temporalmente:
+
+  ```yaml
+  logger:
+    logs:
+      custom_components.dohome_rgb_mac: debug
+      dohome: debug
+  ```
+
+  Reinicia Home Assistant, ejecuta la detección de nuevo y abre **Ajustes → Sistema → Registros**. Los mensajes muestran fuentes de candidatos, broadcasts, puertos abiertos, validación TCP y motivos de descarte; las MAC se ocultan.
 
 ## Desarrollo
 

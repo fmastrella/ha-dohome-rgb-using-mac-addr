@@ -2,7 +2,7 @@
 
 from unittest.mock import AsyncMock, patch
 
-from homeassistant.config_entries import ConfigEntry
+from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.dohome_rgb_mac import async_setup_entry
 from custom_components.dohome_rgb_mac.const import (
@@ -15,17 +15,13 @@ from custom_components.dohome_rgb_mac.const import (
 
 async def test_setup_without_host_registers_waiting_device(hass):
     """A MAC-only entry loads without TCP setup or a light entity."""
-    entry = ConfigEntry(
-        version=1,
-        minor_version=1,
+    entry = MockConfigEntry(
         domain=DOMAIN,
         title="lamp",
         data={CONF_MAC: "AA:BB:CC:DD:EE:FF"},
         source="user",
         unique_id="mac_AA:BB:CC:DD:EE:FF",
-        discovery_keys=None,
         options={},
-        subentries_data={},
     )
     entry.add_to_hass(hass)
     with patch.object(
@@ -37,9 +33,7 @@ async def test_setup_without_host_registers_waiting_device(hass):
 
 async def test_setup_with_host_creates_platform(hass):
     """A complete entry forwards setup to create the light platform."""
-    entry = ConfigEntry(
-        version=1,
-        minor_version=1,
+    entry = MockConfigEntry(
         domain=DOMAIN,
         title="lamp",
         data={
@@ -49,9 +43,7 @@ async def test_setup_with_host_creates_platform(hass):
         },
         source="user",
         unique_id="hardware-id",
-        discovery_keys=None,
         options={},
-        subentries_data={},
     )
     entry.add_to_hass(hass)
     with patch.object(

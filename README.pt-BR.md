@@ -43,11 +43,15 @@ Copie `custom_components/dohome_rgb_mac` para `/config/custom_components/dohome_
 
 ## Configuração e descoberta do MAC
 
-1. Informe o IP ou hostname atual da lâmpada, somente o endereço MAC, ou selecione **Descobrir lâmpadas DoHome na rede local**.
-2. A descoberta de rede opcional envia um único broadcast UDP local DoHome, valida cada resposta por TCP e lista apenas tipos de lâmpada DoHome compatíveis. Ela nunca faz uma varredura de IPs da rede.
-3. Apenas com o MAC, a integração usa a mesma descoberta UDP nativa e valida se o MAC de hardware retornado corresponde ao informado antes do cadastro.
-4. Se nenhuma lâmpada responder ao cadastro somente com MAC, é criada uma entry somente com MAC, que aguarda a próxima descoberta DHCP do Home Assistant para esse MAC.
-5. Encontre o MAC no roteador, no navegador DHCP do Home Assistant ou nos detalhes do dispositivo. Formatos comuns como `AA:BB:CC:DD:EE:FF`, `aa-bb-cc-dd-ee-ff` e `aabbccddeeff` são normalizados pelo Home Assistant.
+1. Informe o IP ou hostname atual, somente o MAC, ou selecione uma descoberta automática.
+2. A **descoberta rápida** consulta o cache DHCP oficial e os `device_tracker` do Home Assistant e envia broadcasts UDP DoHome para cada interface IPv4 habilitada.
+3. A **descoberta aprofundada** acrescenta uma busca TCP sob demanda pela porta DoHome `5555`. Ela usa concorrência e timeouts limitados, não executa shell ou Nmap e ignora automaticamente redes com mais de 1024 hosts.
+4. Todo candidato precisa concluir o handshake DoHome, fornecer MAC e Hardware ID válidos e declarar um tipo de lâmpada compatível. Somente então ele aparece para confirmação.
+5. Apenas com o MAC, a integração consulta as fontes rápidas e valida se o MAC de hardware retornado corresponde ao informado.
+6. Se nenhuma lâmpada responder ao cadastro somente com MAC, é criada uma entry somente com MAC, que aguarda a próxima descoberta DHCP do Home Assistant para esse MAC.
+7. Formatos como `AA:BB:CC:DD:EE:FF`, `aa-bb-cc-dd-ee-ff` e `aabbccddeeff` são normalizados pelo Home Assistant.
+
+Após cada tentativa, a própria tela mostra quantos registros DHCP, rastreadores, broadcasts, respostas UDP, candidatos TCP, rejeições e lâmpadas foram encontrados.
 
 O MAC não é exposto como uma entidade separada. Ele é registrado como conexão de rede do dispositivo no Device Registry.
 
@@ -75,6 +79,16 @@ Baixe o diagnóstico na página da integração ao abrir uma issue. Ele contém 
 - **Timeout:** verifique o Wi-Fi e tente novamente. Uma lâmpada offline permanece como entidade indisponível e será testada novamente pelo polling.
 - **MAC não encontrado:** informe-o manualmente a partir do roteador ou navegador DHCP.
 - **Novo IP não aplicado:** confirme que a integração DHCP do Home Assistant está carregada e vê o lease do dispositivo. Uma alteração manual de IP estático não gera evento DHCP; atualize o host pelas opções da integração.
+- **Descoberta de rede não encontrou lâmpadas:** tente a descoberta aprofundada. A busca rápida usa o cache DHCP e broadcasts direcionados para todas as interfaces selecionadas nas configurações de rede do Home Assistant; a aprofundada também testa a porta TCP `5555` nas sub-redes suportadas. Para detalhes adicionais, ative temporariamente:
+
+  ```yaml
+  logger:
+    logs:
+      custom_components.dohome_rgb_mac: debug
+      dohome: debug
+  ```
+
+  Reinicie o Home Assistant, execute a descoberta novamente e consulte **Configurações → Sistema → Logs**. Os logs mostram cada fonte de candidatos, broadcasts, portas abertas, validação TCP e motivo de descarte; o MAC é mascarado.
 
 ## Desenvolvimento
 
