@@ -95,3 +95,61 @@ async def test_dhcp_new_address_updates_existing_entry(hass):
     assert result["reason"] == "address_updated"
     assert entry.data[CONF_HOST] == "192.0.2.20"
     reload.assert_awaited_once_with(entry.entry_id)
+
+
+async def test_options_flow_without_host_shows_empty_host(hass):
+    """A MAC-only entry opens Configure without attempting direct key access."""
+    entry = ConfigEntry(
+        version=1,
+        minor_version=1,
+        domain=DOMAIN,
+        title="AA:BB:CC:DD:EE:FF",
+        data={CONF_MAC: "AA:BB:CC:DD:EE:FF"},
+        source="user",
+        unique_id="mac_AA:BB:CC:DD:EE:FF",
+        discovery_keys=None,
+        options={},
+        subentries_data={},
+    )
+    entry.add_to_hass(hass)
+    result = await hass.config_entries.options.async_init(entry.entry_id)
+    assert result["type"] is FlowResultType.FORM
+    assert result["step_id"] == "init"
+
+
+async def test_options_flow_saves_host_and_reloads(hass):
+    """Manual completion preserves MAC, stores host and reloads the entry."""
+    entry = ConfigEntry(
+        version=1,
+        minor_version=1,
+        domain=DOMAIN,
+        title="lamp",
+        data={CONF_MAC: "AA:BB:CC:DD:EE:FF"},
+        source="user",
+        unique_id="mac_AA:BB:CC:DD:EE:FF",
+        discovery_keys=None,
+        options={},
+        subentries_data={},
+    )
+    entry.add_to_hass(hass)
+    info = {
+        "hardware": {"mac": "AA:BB:CC:DD:EE:FF", "type": 1, "chip": "ESP"},
+        "version": "1.0",
+    }
+    with (
+        patch(
+            "custom_components.dohome_rgb_mac.config_flow.DoHomeRGBMacConfigFlow._async_probe",
+            new=AsyncMock(return_value=info),
+        ),
+        patch.object(hass.config_entries, "async_reload", new=AsyncMock()) as reload,
+    ):
+        result = await hass.config_entries.options.async_init(entry.entry_id)
+        result = await hass.config_entries.options.async_configure(
+            result["flow_id"],
+            user_input={CONF_HOST: "192.0.2.10", CONF_MAC: "aabbccddeeff"},
+        )
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert entry.data[CONF_HOST] == "192.0.2.10"
+    assert entry.data[CONF_MAC] == "AA:BB:CC:DD:EE:FF"
+    assert entry.data[CONF_INFO] == info
+    reload.assert_awaited_once_with(entry.entry_id)

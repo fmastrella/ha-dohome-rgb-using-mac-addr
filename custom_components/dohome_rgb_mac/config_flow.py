@@ -64,7 +64,8 @@ class DoHomeRGBMacConfigFlow(ConfigFlow, domain=DOMAIN):
         self._host: str | None = None
         self._info: dict[str, object] | None = None
 
-    async def _async_probe(self, host: str) -> dict[str, object]:
+    @staticmethod
+    async def _async_probe(host: str) -> dict[str, object]:
         coordinator = DoHomeCoordinator(host, None)
         return await coordinator.async_get_device_info()
 
@@ -235,29 +236,43 @@ class DoHomeRGBMacOptionsFlow(OptionsFlow):
     async def async_step_init(self, user_input: dict[str, str] | None = None):
         errors: dict[str, str] = {}
         if user_input is not None:
-            mac = _normalize_mac(user_input[CONF_MAC])
+            host = user_input.get(CONF_HOST, "").strip()
+            mac = _normalize_mac(user_input.get(CONF_MAC))
             if mac is None:
                 errors["base"] = "invalid_mac"
+            elif not host:
+                errors["base"] = "missing_host"
             else:
-                self.hass.config_entries.async_update_entry(
-                    self.config_entry,
-                    data={
+                try:
+                    info = await DoHomeRGBMacConfigFlow._async_probe(host)
+                except TimeoutError:
+                    errors["base"] = "timeout"
+                except (DoHomeException, OSError, asyncio.IncompleteReadError):
+                    errors["base"] = "cannot_connect"
+                else:
+                    new_data = {
                         **self.config_entry.data,
-                        CONF_HOST: user_input[CONF_HOST].strip(),
+                        CONF_HOST: host,
                         CONF_MAC: mac,
-                    },
-                )
-                return self.async_create_entry(title="", data={})
+                        CONF_INFO: info,
+                    }
+                    self.hass.config_entries.async_update_entry(
+                        self.config_entry,
+                        data=new_data,
+                        unique_id=encode_device_id(info["hardware"]),
+                    )
+                    await self.hass.config_entries.async_reload(
+                        self.config_entry.entry_id
+                    )
+                    return self.async_create_entry(title="", data={})
+        current_host = self.config_entry.data.get(CONF_HOST, "")
+        current_mac = self.config_entry.data.get(CONF_MAC, "")
         return self.async_show_form(
             step_id="init",
             data_schema=vol.Schema(
                 {
-                    vol.Required(
-                        CONF_HOST, default=self.config_entry.data[CONF_HOST]
-                    ): str,
-                    vol.Required(
-                        CONF_MAC, default=self.config_entry.data[CONF_MAC]
-                    ): str,
+                    vol.Required(CONF_HOST, default=current_host): str,
+                    vol.Required(CONF_MAC, default=current_mac): str,
                 }
             ),
             errors=errors,

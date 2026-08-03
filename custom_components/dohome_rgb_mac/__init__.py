@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 from dataclasses import dataclass
 
 from homeassistant.config_entries import ConfigEntry
@@ -12,6 +13,7 @@ from homeassistant.helpers import device_registry as dr
 from .const import CONF_HOST, CONF_INFO, CONF_MAC, DOMAIN
 from .coordinator import DoHomeCoordinator
 
+_LOGGER = logging.getLogger(__name__)
 PLATFORMS = [Platform.LIGHT]
 type DoHomeConfigEntry = ConfigEntry["DoHomeRuntimeData"]
 
@@ -25,29 +27,32 @@ class DoHomeRuntimeData:
 
 async def async_setup_entry(hass: HomeAssistant, entry: DoHomeConfigEntry) -> bool:
     """Set up the integration without waiting for the light to be reachable."""
-    if CONF_INFO not in entry.data:
+    host = entry.data.get(CONF_HOST)
+    if not host:
+        mac = entry.data.get(CONF_MAC)
+        if not mac:
+            _LOGGER.debug("Config entry %s has no MAC or host", entry.entry_id)
+            return True
+        _LOGGER.debug("Config entry %s awaiting host configuration", entry.entry_id)
         # A MAC-first entry has not located its lamp yet. Registering this
         # network connection lets the supported DHCP matcher route the next
         # lease event here, without creating a placeholder light entity.
         dr.async_get(hass).async_get_or_create(
             config_entry_id=entry.entry_id,
-            identifiers={(DOMAIN, entry.unique_id or entry.data[CONF_MAC])},
-            connections={(dr.CONNECTION_NETWORK_MAC, entry.data[CONF_MAC])},
+            identifiers={(DOMAIN, entry.unique_id or mac)},
+            connections={(dr.CONNECTION_NETWORK_MAC, mac)},
             manufacturer="DoHome",
             name="DoHome device awaiting discovery",
         )
         return True
+    if CONF_INFO not in entry.data:
+        _LOGGER.debug("Config entry %s awaiting device information", entry.entry_id)
+        return True
     entry.runtime_data = DoHomeRuntimeData(
-        coordinator=DoHomeCoordinator(entry.data[CONF_HOST], entry.data[CONF_INFO])
+        coordinator=DoHomeCoordinator(host, entry.data[CONF_INFO])
     )
-    entry.async_on_unload(entry.add_update_listener(_async_update_listener))
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     return True
-
-
-async def _async_update_listener(hass: HomeAssistant, entry: DoHomeConfigEntry) -> None:
-    """Recreate the TCP client when host or MAC options are changed."""
-    await hass.config_entries.async_reload(entry.entry_id)
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: DoHomeConfigEntry) -> bool:

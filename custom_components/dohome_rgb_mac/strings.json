@@ -17,7 +17,8 @@
       "timeout": "Timed out while connecting to the device",
       "invalid_mac": "The MAC address is invalid",
       "unknown": "Unexpected error",
-      "missing_connection_details": "Enter an IP address, hostname, or MAC address"
+      "missing_connection_details": "Enter an IP address, hostname, or MAC address",
+      "missing_host": "Enter the current IP address or hostname"
     },
     "abort": {
       "already_configured": "This device is already configured",
@@ -33,6 +34,6 @@
         "data": {"host": "Current IP address or hostname", "mac_address": "MAC address"}
       }
     },
-    "error": {"invalid_mac": "The MAC address is invalid"}
+    "error": {"invalid_mac": "The MAC address is invalid", "missing_host": "Enter the current IP address or hostname", "cannot_connect": "Connection refused or device not found", "timeout": "Timed out while connecting to the device"}
   }
 }
