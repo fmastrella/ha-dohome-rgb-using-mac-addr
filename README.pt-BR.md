@@ -44,13 +44,12 @@ Copie `custom_components/dohome_rgb_mac` para `/config/custom_components/dohome_
 ## Configuração e descoberta do MAC
 
 1. Informe o IP ou hostname atual, somente o MAC, ou selecione uma descoberta automática.
-2. A **descoberta rápida** consulta o cache DHCP oficial e os `device_tracker` do Home Assistant e envia broadcasts UDP DoHome para cada interface IPv4 habilitada.
-3. A **descoberta aprofundada** acrescenta uma busca TCP sob demanda pela porta DoHome `5555`. Ela usa concorrência e timeouts limitados, não executa shell ou Nmap e ignora automaticamente redes com mais de 1024 hosts.
+2. A **pesquisa de rede** sempre consulta o cache DHCP oficial e os `device_tracker` do Home Assistant, envia broadcasts UDP DoHome para cada interface IPv4 habilitada e procura a porta TCP DoHome `5555` nas sub-redes locais suportadas. Ela usa concorrência e timeouts limitados, não executa shell ou Nmap e ignora automaticamente redes com mais de 1024 hosts.
 4. Todo candidato precisa concluir o handshake DoHome, fornecer MAC e Hardware ID válidos e declarar um tipo de lâmpada compatível. Somente então ele aparece para confirmação.
-5. Apenas com o MAC, a integração consulta as fontes rápidas e valida se o MAC de hardware retornado corresponde ao informado.
+5. Apenas com o MAC, a integração executa a pesquisa completa de rede e valida se o MAC de hardware retornado corresponde ao informado.
 6. Se nenhuma lâmpada responder ao cadastro somente com MAC, é criada uma entry somente com MAC, que aguarda a próxima descoberta DHCP do Home Assistant para esse MAC.
 7. Formatos como `AA:BB:CC:DD:EE:FF`, `aa-bb-cc-dd-ee-ff` e `aabbccddeeff` são normalizados pelo Home Assistant.
-8. **Sub-rede IPv4 opcional:** se o Home Assistant estiver em uma VM ou container e detectar uma rede diferente, informe a sub-rede privada das lâmpadas em CIDR (por exemplo, `192.168.1.0/24`). Ela será incluída nos broadcasts DoHome nativos e na descoberta TCP aprofundada. Isso ajuda a diagnosticar a visibilidade da rede virtual, mas não contorna roteamento ou o isolamento do NAT da VirtualBox.
+8. **Sub-rede IPv4 opcional:** se o Home Assistant estiver em uma VM ou container e detectar uma rede diferente, informe a sub-rede privada das lâmpadas em CIDR (por exemplo, `192.168.1.0/24`). Ela será incluída nos broadcasts DoHome nativos e na pesquisa TCP completa. Isso ajuda a diagnosticar a visibilidade da rede virtual, mas não contorna roteamento ou o isolamento do NAT da VirtualBox.
 
 Após cada tentativa, a própria tela mostra quantos registros DHCP, rastreadores, broadcasts, respostas UDP, candidatos TCP, rejeições e lâmpadas foram encontrados.
 
@@ -59,8 +58,7 @@ Após cada tentativa, a própria tela mostra quantos registros DHCP, rastreadore
 - **Endereço IP ou hostname:** deixe em branco quando quiser que a integração localize a lâmpada. Preencha apenas se já souber o endereço atual dela.
 - **Endereço MAC:** é opcional, mas recomendado quando disponível. Informe `AA:BB:CC:DD:EE:FF`, `aa-bb-cc-dd-ee-ff` ou `aabbccddeeff`; todos os formatos são aceitos.
 - **Sub-rede IPv4 opcional:** normalmente deixe em branco. Se o Home Assistant estiver em uma rede NAT da VirtualBox ou o relatório não mostrar a LAN das lâmpadas, informe a rede das lâmpadas em formato CIDR, como `192.168.1.0/24`. Não informe apenas o IP de um dispositivo sem `/24` (ou sem o prefixo correto).
-- **Descoberta automática rápida:** comece por ela. Ela consulta DHCP/rastreadores locais e envia broadcasts UDP DoHome.
-- **Descoberta TCP aprofundada:** use-a junto da sub-rede opcional quando a descoberta rápida não encontrar nada. Ela testa a porta TCP `5555` nos endereços utilizáveis da sub-rede, com limites e timeouts. Uma `/24` examina até 254 hosts.
+- **Pesquisar lâmpadas DoHome na rede local:** este é o único modo de descoberta. Ele usa DHCP/rastreadores, broadcast UDP e testes da porta TCP `5555` em uma operação completa. Com uma sub-rede opcional, uma `/24` examina até 254 hosts utilizáveis.
 
 O campo de sub-rede serve somente para a descoberta. Ele não altera o Home Assistant, a VirtualBox, o roteador nem a configuração de rede da lâmpada.
 
@@ -96,7 +94,7 @@ Baixe o diagnóstico na página da integração ao abrir uma issue. Ele contém 
 - **Timeout:** verifique o Wi-Fi e tente novamente. Uma lâmpada offline permanece como entidade indisponível e será testada novamente pelo polling.
 - **MAC não encontrado:** informe-o manualmente a partir do roteador ou navegador DHCP.
 - **Novo IP não aplicado:** confirme que a integração DHCP do Home Assistant está carregada e vê o lease do dispositivo. Uma alteração manual de IP estático não gera evento DHCP; atualize o host pelas opções da integração.
-- **Descoberta de rede não encontrou lâmpadas:** tente a descoberta aprofundada. A busca rápida usa o cache DHCP e broadcasts direcionados para todas as interfaces selecionadas nas configurações de rede do Home Assistant; a aprofundada também testa a porta TCP `5555` nas sub-redes suportadas. Para detalhes adicionais, ative temporariamente:
+- **A pesquisa de rede não encontrou lâmpadas:** execute a pesquisa de rede com a sub-rede opcional, quando necessário. Ela usa o cache DHCP, broadcasts direcionados e a porta TCP `5555` nas sub-redes suportadas. Para detalhes adicionais, ative temporariamente:
 
   ```yaml
   logger:

@@ -18,10 +18,10 @@ from .const import CONF_HOST, CONF_INFO, CONF_MAC, CONF_SUBNET, DOMAIN
 from .coordinator import DoHomeCoordinator, ProtocolProbeTelemetry
 from .discovery import DiscoveryReport, DoHomeDiscoveryEngine
 from .discovery import mac_from_device_info as _mac_from_device_info
+from .discovery import mask_mac as _mask_mac
 from .discovery import normalize_mac as _normalize_mac
 
 _LOGGER = logging.getLogger(__name__)
-CONF_DISCOVER = "discover"
 CONF_DEEP_DISCOVER = "deep_discover"
 
 
@@ -50,7 +50,11 @@ class DoHomeRGBMacConfigFlow(ConfigFlow, domain=DOMAIN):
         """Locate an online lamp using cached and protocol discovery sources."""
         result = await DoHomeDiscoveryEngine(
             self.hass, self._async_probe
-        ).async_discover(target_mac=mac, extra_subnet=self._discovery_subnet)
+        ).async_discover(
+            deep=True,
+            target_mac=mac,
+            extra_subnet=self._discovery_subnet,
+        )
         self._discovery_report = result.report
         if not result.devices:
             return None
@@ -64,9 +68,29 @@ class DoHomeRGBMacConfigFlow(ConfigFlow, domain=DOMAIN):
         ).async_discover(deep=deep, extra_subnet=self._discovery_subnet)
         self._discovery_report = result.report
         self._discovered.clear()
+        configured_entries = self.hass.config_entries.async_entries(DOMAIN)
         for device_id, device in result.devices.items():
+            if any(
+                entry.unique_id == device_id
+                or _normalize_mac(entry.data.get(CONF_MAC)) == device.mac
+                for entry in configured_entries
+            ):
+                self._discovery_report.already_configured += 1
+                _LOGGER.debug(
+                    "Skipping already configured DoHome light at %s with MAC %s",
+                    device.host,
+                    _mask_mac(device.mac),
+                )
+                continue
             self._discovered[device_id] = (device.host, device.info, device.mac)
         if not self._discovered:
+            if result.devices:
+                _LOGGER.debug(
+                    "All %d compatible DoHome light(s) found by discovery are "
+                    "already configured",
+                    len(result.devices),
+                )
+                return 0
             _LOGGER.warning(
                 "No compatible DoHome lights were found; DHCP=%d trackers=%d "
                 "UDP=%d candidates=%d TCP-open=%d scanned=%d networks=%s "
@@ -106,7 +130,6 @@ class DoHomeRGBMacConfigFlow(ConfigFlow, domain=DOMAIN):
                     CONF_SUBNET,
                     description={"suggested_value": "192.168.1.0/24"},
                 ): str,
-                vol.Optional(CONF_DISCOVER, default=False): bool,
                 vol.Optional(CONF_DEEP_DISCOVER, default=False): bool,
             }
         )
@@ -126,15 +149,17 @@ class DoHomeRGBMacConfigFlow(ConfigFlow, domain=DOMAIN):
                     errors=errors,
                     description_placeholders=self._discovery_report.placeholders(),
                 )
-            discovery_requested = bool(
-                user_input.get(CONF_DISCOVER) or user_input.get(CONF_DEEP_DISCOVER)
-            )
+            discovery_requested = bool(user_input.get(CONF_DEEP_DISCOVER))
             if discovery_requested and not errors:
                 if await self._async_discover_lights(
-                    deep=bool(user_input.get(CONF_DEEP_DISCOVER))
+                    deep=True
                 ):
                     return await self.async_step_discovery()
-                errors["base"] = "no_devices_found"
+                errors["base"] = (
+                    "all_devices_configured"
+                    if self._discovery_report.already_configured
+                    else "no_devices_found"
+                )
             host_value = user_input.get(CONF_HOST, "")
             host = host_value.strip() if isinstance(host_value, str) else ""
             mac_value = user_input.get(CONF_MAC)

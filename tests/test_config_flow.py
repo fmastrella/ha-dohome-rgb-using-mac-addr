@@ -133,7 +133,7 @@ async def test_network_discovery_lists_validated_lights(hass):
             DOMAIN, context={"source": "user"}
         )
         result = await hass.config_entries.flow.async_configure(
-            result["flow_id"], user_input={"discover": True}
+            result["flow_id"], user_input={"deep_discover": True}
         )
 
     assert result["type"] is FlowResultType.FORM
@@ -222,11 +222,59 @@ async def test_network_discovery_reports_when_no_lamp_is_found(hass):
             DOMAIN, context={"source": "user"}
         )
         result = await hass.config_entries.flow.async_configure(
-            result["flow_id"], user_input={"discover": True}
+            result["flow_id"], user_input={"deep_discover": True}
         )
 
     assert result["type"] is FlowResultType.FORM
     assert result["errors"]["base"] == "no_devices_found"
+
+
+async def test_network_discovery_filters_existing_device(hass):
+    """A discovered MAC already in this domain is not offered a second time."""
+    info = {
+        "hardware": {
+            "mac": "AA:BB:CC:DD:EE:FF",
+            "type": DeviceType.RGBW_BULB,
+            "chip": "ESP",
+            "sid": "stable-sid",
+        },
+        "version": "1.0",
+    }
+    device_id = encode_device_id(info["hardware"])
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        title="Existing lamp",
+        data={CONF_HOST: "192.0.2.10", CONF_MAC: "aa-bb-cc-dd-ee-ff", CONF_INFO: info},
+        source="user",
+        unique_id=device_id,
+        options={},
+    )
+    entry.add_to_hass(hass)
+    discovery_result = DiscoveryResult(
+        devices={
+            device_id: DiscoveredDevice(
+                host="192.0.2.10",
+                info=info,
+                mac="aa:bb:cc:dd:ee:ff",
+                device_id=device_id,
+                sources={"deep_scan"},
+            )
+        },
+        report=DiscoveryReport(validated_devices=1),
+    )
+    with patch(
+        "custom_components.dohome_rgb_mac.config_flow.DoHomeDiscoveryEngine.async_discover",
+        new=AsyncMock(return_value=discovery_result),
+    ):
+        result = await hass.config_entries.flow.async_init(
+            DOMAIN, context={"source": "user"}
+        )
+        result = await hass.config_entries.flow.async_configure(
+            result["flow_id"], user_input={"deep_discover": True}
+        )
+
+    assert result["errors"]["base"] == "all_devices_configured"
+    assert result["description_placeholders"]["already_configured"] == "1"
 
 
 async def test_dhcp_new_address_updates_existing_entry(hass):

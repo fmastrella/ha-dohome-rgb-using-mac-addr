@@ -44,13 +44,12 @@ Copia `custom_components/dohome_rgb_mac` a `/config/custom_components/dohome_rgb
 ## Configuración y detección de MAC
 
 1. Introduce la IP o el nombre de host actual, solo la MAC, o selecciona la detección automática.
-2. La **detección rápida** consulta la caché DHCP oficial y los estados `device_tracker` de Home Assistant y envía broadcasts DoHome por cada interfaz IPv4 habilitada.
-3. La **detección profunda** añade una búsqueda TCP bajo demanda del puerto DoHome `5555`. Usa concurrencia y tiempos de espera limitados, no ejecuta shell ni Nmap y omite redes con más de 1024 hosts.
+2. La **búsqueda de red** siempre consulta la caché DHCP oficial y los estados `device_tracker` de Home Assistant, envía broadcasts DoHome por cada interfaz IPv4 habilitada y busca el puerto TCP DoHome `5555` en las subredes locales compatibles. Usa concurrencia y tiempos de espera limitados, no ejecuta shell ni Nmap y omite redes con más de 1024 hosts.
 4. Cada candidato debe completar el handshake DoHome, proporcionar MAC y Hardware ID válidos y declarar un tipo de lámpara compatible antes de mostrarse para confirmación.
-5. Con solo la MAC, la integración consulta las fuentes rápidas y verifica que la MAC de hardware devuelta coincida.
+5. Con solo la MAC, la integración ejecuta la búsqueda completa de red y verifica que la MAC de hardware devuelta coincida.
 6. Si ninguna lámpara responde al registro solo con MAC, se crea una entry solo con MAC que espera el próximo descubrimiento DHCP de Home Assistant para esa MAC.
 7. Los formatos habituales, como `AA:BB:CC:DD:EE:FF`, `aa-bb-cc-dd-ee-ff` y `aabbccddeeff`, se normalizan mediante Home Assistant.
-8. **Subred IPv4 opcional:** si Home Assistant está en una VM o contenedor y detecta una red diferente, introduce la subred privada de las lámparas en CIDR (por ejemplo, `192.168.1.0/24`). Se añadirá a los broadcasts DoHome nativos y a la detección TCP profunda. Esto ayuda a diagnosticar la visibilidad de la red virtual, pero no evita el enrutamiento ni el aislamiento NAT de VirtualBox.
+8. **Subred IPv4 opcional:** si Home Assistant está en una VM o contenedor y detecta una red diferente, introduce la subred privada de las lámparas en CIDR (por ejemplo, `192.168.1.0/24`). Se añadirá a los broadcasts DoHome nativos y a la búsqueda TCP completa. Esto ayuda a diagnosticar la visibilidad de la red virtual, pero no evita el enrutamiento ni el aislamiento NAT de VirtualBox.
 
 Después de cada intento, el formulario muestra registros DHCP, rastreadores, broadcasts, respuestas UDP, candidatos TCP, rechazos y lámparas validadas.
 
@@ -59,8 +58,7 @@ Después de cada intento, el formulario muestra registros DHCP, rastreadores, br
 - **Dirección IP o nombre de host:** déjalo vacío cuando quieras que la integración localice la lámpara. Rellénalo solo si ya conoces su dirección actual.
 - **Dirección MAC:** es opcional, pero recomendable si la conoces. Introduce `AA:BB:CC:DD:EE:FF`, `aa-bb-cc-dd-ee-ff` o `aabbccddeeff`; se aceptan todos los formatos.
 - **Subred IPv4 opcional:** normalmente déjala vacía. Si Home Assistant se ejecuta en una red NAT de VirtualBox o el informe no muestra la LAN de las lámparas, introduce la red de las lámparas en notación CIDR, por ejemplo `192.168.1.0/24`. No introduzcas solo la IP de un dispositivo sin `/24` (o sin el prefijo correcto).
-- **Detección automática rápida:** empieza por aquí. Consulta DHCP/rastreadores locales y envía broadcasts UDP DoHome.
-- **Detección TCP profunda:** úsala junto con la subred opcional cuando la detección rápida no encuentre nada. Prueba el puerto TCP `5555` en las direcciones utilizables de la subred, con límites y tiempos de espera. Una `/24` examina hasta 254 hosts.
+- **Buscar lámparas DoHome en la red local:** este es el único modo de detección. Usa DHCP/rastreadores, broadcast UDP y pruebas del puerto TCP `5555` en una operación completa. Con una subred opcional, una `/24` examina hasta 254 hosts utilizables.
 
 El campo de subred sirve únicamente para la detección. No modifica Home Assistant, VirtualBox, el router ni la configuración de red de la lámpara.
 
@@ -90,7 +88,7 @@ Descarga el diagnóstico desde la página de la integración al abrir una incide
 - **Tiempo de espera:** comprueba el Wi-Fi e inténtalo de nuevo. Una lámpara fuera de línea seguirá como entidad no disponible y se reintentará mediante sondeo.
 - **MAC no encontrada:** introdúcela manualmente desde el router o navegador DHCP.
 - **La nueva IP no se aplica:** confirma que la integración DHCP de Home Assistant esté cargada y vea el lease del dispositivo. Un cambio manual de IP estática no genera un evento DHCP; actualiza el host en las opciones de la integración.
-- **La detección de red no encontró lámparas:** prueba la detección profunda. La búsqueda rápida usa la caché DHCP y broadcasts dirigidos para todas las interfaces seleccionadas en Home Assistant; la profunda también comprueba el puerto TCP `5555` en las subredes compatibles. Para más detalle, activa temporalmente:
+- **La búsqueda de red no encontró lámparas:** ejecuta la búsqueda de red con la subred opcional cuando sea necesario. Usa la caché DHCP, broadcasts dirigidos y el puerto TCP `5555` en las subredes compatibles. Para más detalle, activa temporalmente:
 
   ```yaml
   logger:

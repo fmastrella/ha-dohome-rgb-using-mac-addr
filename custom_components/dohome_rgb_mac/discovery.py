@@ -95,6 +95,7 @@ class DiscoveryReport:
     scanned_hosts: int = 0
     skipped_networks: int = 0
     validated_devices: int = 0
+    already_configured: int = 0
     valid_protocol_responses: int = 0
     failure_counts: dict[str, int] = field(default_factory=dict)
     enabled_networks: tuple[str, ...] = ()
@@ -120,6 +121,7 @@ class DiscoveryReport:
             "scanned": str(self.scanned_hosts),
             "skipped": str(self.skipped_networks),
             "found": str(self.validated_devices),
+            "already_configured": str(self.already_configured),
             "valid_responses": str(self.valid_protocol_responses),
             "connection_refused": str(self.failure_counts.get("connection_refused", 0)),
             "connection_timeout": str(self.failure_counts.get("connection_timeout", 0)),

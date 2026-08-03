@@ -44,10 +44,9 @@ Copy `custom_components/dohome_rgb_mac` to `/config/custom_components/dohome_rgb
 ## Configuration and MAC discovery
 
 1. Enter the current IP address or hostname, enter only a MAC, or select automatic discovery.
-2. **Quick discovery** checks Home Assistant's official DHCP cache and `device_tracker` states and broadcasts native DoHome discovery on every enabled IPv4 interface.
-3. **Deep discovery** adds an on-demand TCP search for DoHome port `5555`. It uses bounded concurrency and timeouts, invokes no shell or Nmap, and automatically skips networks larger than 1024 hosts.
+2. **Network search** always checks Home Assistant's official DHCP cache and `device_tracker` states, broadcasts native DoHome discovery on every enabled IPv4 interface, and searches DoHome TCP port `5555` on supported local subnets. It uses bounded concurrency and timeouts, invokes no shell or Nmap, and automatically skips networks larger than 1024 hosts.
 4. Every candidate must complete the DoHome handshake, provide a valid MAC and Hardware ID, and declare a compatible light type before it is offered for confirmation.
-5. With MAC only, the integration checks the quick sources and verifies that the returned hardware MAC matches.
+5. With MAC only, the integration runs the complete network search and verifies that the returned hardware MAC matches.
 6. If no lamp responds to MAC-only setup, it creates a MAC-only entry and waits for the next Home Assistant DHCP discovery for that MAC.
 7. Common forms (`AA:BB:CC:DD:EE:FF`, `aa-bb-cc-dd-ee-ff`, `aabbccddeeff`) are normalized by Home Assistant.
 8. **Optional IPv4 subnet:** if Home Assistant runs in a VM or container with a different detected network, enter the lamps' private subnet in CIDR notation (for example, `192.168.1.0/24`). It is added to native DoHome broadcasts and to deep TCP discovery. This helps diagnose virtual-network visibility, but it cannot bypass routing or VirtualBox NAT isolation.
@@ -59,8 +58,7 @@ After each attempt, the form reports DHCP records, trackers, broadcasts, UDP res
 - **IP address or hostname:** leave this blank when you want the integration to find a lamp. Use it only when you already know the lamp's current address.
 - **MAC address:** optional, but recommended when you know it. Enter `AA:BB:CC:DD:EE:FF`, `aa-bb-cc-dd-ee-ff`, or `aabbccddeeff`; all formats are accepted.
 - **Optional IPv4 subnet:** normally leave this blank. If Home Assistant runs in a VirtualBox NAT network or does not show the lamps' LAN in the discovery report, enter the lamps' network in CIDR notation, such as `192.168.1.0/24`. Do not enter a single host address without `/24` (or the correct prefix).
-- **Quick automatic discovery:** start here. It reads local DHCP/tracker information and sends DoHome UDP broadcasts.
-- **Deep TCP discovery:** enable this with the optional subnet when quick discovery finds nothing. It tries TCP port `5555` on the subnet's usable addresses, with limits and timeouts. A `/24` scans up to 254 hosts.
+- **Search the local network for DoHome lights:** this is the only discovery mode. It uses DHCP/tracker information, UDP broadcast, and TCP port `5555` probing in one complete operation. With an optional subnet, a `/24` scans up to 254 usable hosts.
 
 The subnet field is a discovery aid only. It does not change Home Assistant, VirtualBox, your router, or the lamp network configuration.
 
@@ -96,7 +94,7 @@ Download diagnostics from the integration page when reporting an issue. It inclu
 - **Timeout:** verify Wi-Fi and retry; an offline lamp remains as an unavailable entity and is retried by polling.
 - **MAC not found:** enter the MAC manually from the router or DHCP browser.
 - **New IP not applied:** ensure Home Assistant's DHCP integration is loaded and that it sees the device's DHCP lease. Static IP changes are not DHCP events; update the host in integration options.
-- **Network discovery found no lights:** try deep discovery. Quick discovery uses the DHCP cache and directed broadcasts for all network interfaces selected in Home Assistant; deep discovery also checks TCP port `5555` across supported subnets. For more detail, temporarily enable:
+- **Network discovery found no lights:** run the network search with the optional subnet when necessary. It uses the DHCP cache, directed broadcasts, and TCP port `5555` across supported subnets. For more detail, temporarily enable:
 
   ```yaml
   logger:
