@@ -3,12 +3,12 @@
     "step": {
       "user": {
         "title": "Connect to DoHome light",
-        "description": "Enter the current IP address or hostname, enter only a MAC address, or use automatic discovery. Quick discovery checks Home Assistant's DHCP cache, device trackers, and native DoHome broadcasts on every enabled network interface. Deep discovery also checks TCP port 5555 across supported local subnets and runs only when requested.\n\nLast discovery — DHCP records: {dhcp}; tracker candidates: {trackers}; broadcasts: {broadcasts}; UDP replies: {udp}; candidate IPs: {candidates}; scanned hosts: {scanned}; open ports: {open_ports}; protocol probes: {probed}; rejected: {rejected}; skipped large networks: {skipped}; lights found: {found}.",
-        "data": {"host": "IP address or hostname (optional)", "mac_address": "MAC address (optional)", "discover": "Run quick automatic discovery", "deep_discover": "Run deep TCP discovery (slower)"}
+        "description": "Enter the current IP address or hostname, enter only a MAC address, or use automatic discovery. Optionally provide a private IPv4 subnet (for example, 192.168.1.0/24) when Home Assistant is on a different virtual network. It is added to DoHome broadcasts; deep discovery also checks TCP port 5555 there.\n\nLast discovery — enabled networks: {networks}; scanned networks: {scanned_networks}; broadcast targets: {broadcast_targets_detail}; DHCP records: {dhcp}; tracker candidates: {trackers}; broadcasts: {broadcasts}; UDP replies: {udp}; candidate IPs: {candidates}; scanned hosts: {scanned}; open ports: {open_ports}; protocol probes: {probed}; rejected: {rejected}; skipped large networks: {skipped}; lights found: {found}.",
+        "data": {"host": "IP address or hostname (optional)", "mac_address": "MAC address (optional)", "subnet": "Optional IPv4 subnet (example: 192.168.1.0/24)", "discover": "Run quick automatic discovery", "deep_discover": "Run deep TCP discovery (slower)"}
       },
       "discovery": {
         "title": "Select a DoHome light",
-        "description": "These compatible DoHome lights completed a valid protocol handshake. Select the light to add.\n\nDiscovery report — DHCP records: {dhcp}; tracker candidates: {trackers}; broadcasts: {broadcasts}; UDP replies: {udp}; candidate IPs: {candidates}; scanned hosts: {scanned}; open ports: {open_ports}; protocol probes: {probed}; rejected: {rejected}; skipped large networks: {skipped}; lights found: {found}.",
+        "description": "These compatible DoHome lights completed a valid protocol handshake. Select the light to add.\n\nDiscovery report — enabled networks: {networks}; scanned networks: {scanned_networks}; broadcast targets: {broadcast_targets_detail}; DHCP records: {dhcp}; tracker candidates: {trackers}; broadcasts: {broadcasts}; UDP replies: {udp}; candidate IPs: {candidates}; scanned hosts: {scanned}; open ports: {open_ports}; protocol probes: {probed}; rejected: {rejected}; skipped large networks: {skipped}; lights found: {found}.",
         "data": {"device": "Light"}
       },
       "mac": {
@@ -21,6 +21,7 @@
       "cannot_connect": "Connection refused or device not found",
       "timeout": "Timed out while connecting to the device",
       "invalid_mac": "The MAC address is invalid",
+      "invalid_subnet": "Enter a valid private IPv4 subnet in CIDR notation, such as 192.168.1.0/24",
       "unknown": "Unexpected error",
       "missing_connection_details": "Enter an IP address, hostname, or MAC address",
       "missing_host": "Enter the current IP address or hostname",
@@ -38,9 +39,9 @@
     "step": {
       "init": {
         "title": "DoHome connection settings",
-        "data": {"host": "Current IP address or hostname", "mac_address": "MAC address"}
+        "data": {"host": "Current IP address or hostname", "mac_address": "MAC address", "subnet": "Optional IPv4 subnet (example: 192.168.1.0/24)"}
       }
     },
-    "error": {"invalid_mac": "The MAC address is invalid", "missing_host": "Enter the current IP address or hostname", "cannot_connect": "Connection refused or device not found", "timeout": "Timed out while connecting to the device"}
+    "error": {"invalid_mac": "The MAC address is invalid", "invalid_subnet": "Enter a valid private IPv4 subnet in CIDR notation, such as 192.168.1.0/24", "missing_host": "Enter the current IP address or hostname", "cannot_connect": "Connection refused or device not found", "timeout": "Timed out while connecting to the device"}
   }
 }

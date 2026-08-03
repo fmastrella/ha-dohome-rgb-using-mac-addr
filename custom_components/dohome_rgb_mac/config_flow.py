@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+from ipaddress import IPv4Network, ip_network
 from typing import override
 
 import voluptuous as vol
@@ -13,7 +14,7 @@ from homeassistant.config_entries import ConfigEntry, ConfigFlow, OptionsFlow
 from homeassistant.core import callback
 from homeassistant.helpers.service_info.dhcp import DhcpServiceInfo
 
-from .const import CONF_HOST, CONF_INFO, CONF_MAC, DOMAIN
+from .const import CONF_HOST, CONF_INFO, CONF_MAC, CONF_SUBNET, DOMAIN
 from .coordinator import DoHomeCoordinator
 from .discovery import DiscoveryReport, DoHomeDiscoveryEngine
 from .discovery import mac_from_device_info as _mac_from_device_info
@@ -34,6 +35,7 @@ class DoHomeRGBMacConfigFlow(ConfigFlow, domain=DOMAIN):
         self._info: dict[str, object] | None = None
         self._discovered: dict[str, tuple[str, dict[str, object], str]] = {}
         self._discovery_report = DiscoveryReport()
+        self._discovery_subnet: IPv4Network | None = None
 
     @staticmethod
     async def _async_probe(host: str) -> dict[str, object]:
@@ -46,7 +48,7 @@ class DoHomeRGBMacConfigFlow(ConfigFlow, domain=DOMAIN):
         """Locate an online lamp using cached and protocol discovery sources."""
         result = await DoHomeDiscoveryEngine(
             self.hass, self._async_probe
-        ).async_discover(target_mac=mac)
+        ).async_discover(target_mac=mac, extra_subnet=self._discovery_subnet)
         self._discovery_report = result.report
         if not result.devices:
             return None
@@ -57,7 +59,7 @@ class DoHomeRGBMacConfigFlow(ConfigFlow, domain=DOMAIN):
         """Discover and validate compatible DoHome light devices on the LAN."""
         result = await DoHomeDiscoveryEngine(
             self.hass, self._async_probe
-        ).async_discover(deep=deep)
+        ).async_discover(deep=deep, extra_subnet=self._discovery_subnet)
         self._discovery_report = result.report
         self._discovered.clear()
         for device_id, device in result.devices.items():
@@ -65,25 +67,66 @@ class DoHomeRGBMacConfigFlow(ConfigFlow, domain=DOMAIN):
         if not self._discovered:
             _LOGGER.warning(
                 "No compatible DoHome lights were found; DHCP=%d trackers=%d "
-                "UDP=%d candidates=%d TCP-open=%d scanned=%d",
+                "UDP=%d candidates=%d TCP-open=%d scanned=%d networks=%s "
+                "broadcasts=%s",
                 result.report.dhcp_records,
                 result.report.tracker_candidates,
                 result.report.udp_responses,
                 result.report.candidate_hosts,
                 result.report.tcp_open_hosts,
                 result.report.scanned_hosts,
+                result.report.scanned_networks or result.report.enabled_networks,
+                result.report.broadcast_targets_detail,
             )
         return len(self._discovered)
+
+    @staticmethod
+    def _parse_subnet(value: object) -> IPv4Network | None:
+        """Validate an optional, private IPv4 CIDR provided for discovery."""
+        if value is None or value == "":
+            return None
+        if not isinstance(value, str):
+            raise ValueError("subnet must be text")
+        subnet = ip_network(value.strip(), strict=False)
+        if not isinstance(subnet, IPv4Network) or not subnet.is_private:
+            raise ValueError("subnet must be a private IPv4 network")
+        return subnet
+
+    @staticmethod
+    def _user_schema() -> vol.Schema:
+        """Return the manual and discovery configuration form schema."""
+        return vol.Schema(
+            {
+                vol.Optional(CONF_HOST): str,
+                vol.Optional(CONF_MAC): str,
+                vol.Optional(
+                    CONF_SUBNET,
+                    description={"suggested_value": "192.168.1.0/24"},
+                ): str,
+                vol.Optional(CONF_DISCOVER, default=False): bool,
+                vol.Optional(CONF_DEEP_DISCOVER, default=False): bool,
+            }
+        )
 
     @override
     async def async_step_user(self, user_input: dict[str, str | bool] | None = None):
         """Request a reachable IP address or hostname."""
         errors: dict[str, str] = {}
         if user_input is not None:
+            try:
+                self._discovery_subnet = self._parse_subnet(user_input.get(CONF_SUBNET))
+            except ValueError:
+                errors["base"] = "invalid_subnet"
+                return self.async_show_form(
+                    step_id="user",
+                    data_schema=self._user_schema(),
+                    errors=errors,
+                    description_placeholders=self._discovery_report.placeholders(),
+                )
             discovery_requested = bool(
                 user_input.get(CONF_DISCOVER) or user_input.get(CONF_DEEP_DISCOVER)
             )
-            if discovery_requested:
+            if discovery_requested and not errors:
                 if await self._async_discover_lights(
                     deep=bool(user_input.get(CONF_DEEP_DISCOVER))
                 ):
@@ -130,14 +173,7 @@ class DoHomeRGBMacConfigFlow(ConfigFlow, domain=DOMAIN):
                     return await self.async_step_mac()
         return self.async_show_form(
             step_id="user",
-            data_schema=vol.Schema(
-                {
-                    vol.Optional(CONF_HOST): str,
-                    vol.Optional(CONF_MAC): str,
-                    vol.Optional(CONF_DISCOVER, default=False): bool,
-                    vol.Optional(CONF_DEEP_DISCOVER, default=False): bool,
-                }
-            ),
+            data_schema=self._user_schema(),
             errors=errors,
             description_placeholders=self._discovery_report.placeholders(),
         )
@@ -209,6 +245,11 @@ class DoHomeRGBMacConfigFlow(ConfigFlow, domain=DOMAIN):
                 CONF_HOST: self._host,
                 CONF_MAC: normalized_mac,
                 CONF_INFO: self._info,
+                **(
+                    {CONF_SUBNET: str(self._discovery_subnet)}
+                    if self._discovery_subnet is not None
+                    else {}
+                ),
             },
         )
 
@@ -268,8 +309,17 @@ class DoHomeRGBMacOptionsFlow(OptionsFlow):
         if user_input is not None:
             host = user_input.get(CONF_HOST, "").strip()
             mac = _normalize_mac(user_input.get(CONF_MAC))
+            try:
+                subnet = DoHomeRGBMacConfigFlow._parse_subnet(
+                    user_input.get(CONF_SUBNET)
+                )
+            except ValueError:
+                subnet = None
+                errors["base"] = "invalid_subnet"
             if mac is None:
                 errors["base"] = "invalid_mac"
+            elif errors:
+                pass
             elif not host:
                 errors["base"] = "missing_host"
             else:
@@ -286,6 +336,10 @@ class DoHomeRGBMacOptionsFlow(OptionsFlow):
                         CONF_MAC: mac,
                         CONF_INFO: info,
                     }
+                    if subnet is None:
+                        new_data.pop(CONF_SUBNET, None)
+                    else:
+                        new_data[CONF_SUBNET] = str(subnet)
                     self.hass.config_entries.async_update_entry(
                         self.config_entry,
                         data=new_data,
@@ -297,12 +351,14 @@ class DoHomeRGBMacOptionsFlow(OptionsFlow):
                     return self.async_create_entry(title="", data={})
         current_host = self.config_entry.data.get(CONF_HOST, "")
         current_mac = self.config_entry.data.get(CONF_MAC, "")
+        current_subnet = self.config_entry.data.get(CONF_SUBNET, "")
         return self.async_show_form(
             step_id="init",
             data_schema=vol.Schema(
                 {
                     vol.Required(CONF_HOST, default=current_host): str,
                     vol.Required(CONF_MAC, default=current_mac): str,
+                    vol.Optional(CONF_SUBNET, default=current_subnet): str,
                 }
             ),
             errors=errors,

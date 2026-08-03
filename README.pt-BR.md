@@ -50,8 +50,19 @@ Copie `custom_components/dohome_rgb_mac` para `/config/custom_components/dohome_
 5. Apenas com o MAC, a integração consulta as fontes rápidas e valida se o MAC de hardware retornado corresponde ao informado.
 6. Se nenhuma lâmpada responder ao cadastro somente com MAC, é criada uma entry somente com MAC, que aguarda a próxima descoberta DHCP do Home Assistant para esse MAC.
 7. Formatos como `AA:BB:CC:DD:EE:FF`, `aa-bb-cc-dd-ee-ff` e `aabbccddeeff` são normalizados pelo Home Assistant.
+8. **Sub-rede IPv4 opcional:** se o Home Assistant estiver em uma VM ou container e detectar uma rede diferente, informe a sub-rede privada das lâmpadas em CIDR (por exemplo, `192.168.1.0/24`). Ela será incluída nos broadcasts DoHome nativos e na descoberta TCP aprofundada. Isso ajuda a diagnosticar a visibilidade da rede virtual, mas não contorna roteamento ou o isolamento do NAT da VirtualBox.
 
 Após cada tentativa, a própria tela mostra quantos registros DHCP, rastreadores, broadcasts, respostas UDP, candidatos TCP, rejeições e lâmpadas foram encontrados.
+
+### Como usar os campos de descoberta
+
+- **Endereço IP ou hostname:** deixe em branco quando quiser que a integração localize a lâmpada. Preencha apenas se já souber o endereço atual dela.
+- **Endereço MAC:** é opcional, mas recomendado quando disponível. Informe `AA:BB:CC:DD:EE:FF`, `aa-bb-cc-dd-ee-ff` ou `aabbccddeeff`; todos os formatos são aceitos.
+- **Sub-rede IPv4 opcional:** normalmente deixe em branco. Se o Home Assistant estiver em uma rede NAT da VirtualBox ou o relatório não mostrar a LAN das lâmpadas, informe a rede das lâmpadas em formato CIDR, como `192.168.1.0/24`. Não informe apenas o IP de um dispositivo sem `/24` (ou sem o prefixo correto).
+- **Descoberta automática rápida:** comece por ela. Ela consulta DHCP/rastreadores locais e envia broadcasts UDP DoHome.
+- **Descoberta TCP aprofundada:** use-a junto da sub-rede opcional quando a descoberta rápida não encontrar nada. Ela testa a porta TCP `5555` nos endereços utilizáveis da sub-rede, com limites e timeouts. Uma `/24` examina até 254 hosts.
+
+O campo de sub-rede serve somente para a descoberta. Ele não altera o Home Assistant, a VirtualBox, o roteador nem a configuração de rede da lâmpada.
 
 O MAC não é exposto como uma entidade separada. Ele é registrado como conexão de rede do dispositivo no Device Registry.
 

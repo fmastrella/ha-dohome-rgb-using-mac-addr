@@ -83,6 +83,9 @@ class DiscoveryReport:
     scanned_hosts: int = 0
     skipped_networks: int = 0
     validated_devices: int = 0
+    enabled_networks: tuple[str, ...] = ()
+    scanned_networks: tuple[str, ...] = ()
+    broadcast_targets_detail: tuple[str, ...] = ()
 
     def placeholders(self) -> dict[str, str]:
         """Return values suitable for config-flow description placeholders."""
@@ -98,6 +101,10 @@ class DiscoveryReport:
             "scanned": str(self.scanned_hosts),
             "skipped": str(self.skipped_networks),
             "found": str(self.validated_devices),
+            "networks": ", ".join(self.enabled_networks) or "none",
+            "scanned_networks": ", ".join(self.scanned_networks) or "none",
+            "broadcast_targets_detail": ", ".join(self.broadcast_targets_detail)
+            or "none",
         }
 
 
@@ -130,17 +137,25 @@ class DoHomeDiscoveryEngine:
         self._candidates: dict[str, set[str]] = {}
 
     async def async_discover(
-        self, *, deep: bool = False, target_mac: str | None = None
+        self,
+        *,
+        deep: bool = False,
+        target_mac: str | None = None,
+        extra_subnet: IPv4Network | None = None,
     ) -> DiscoveryResult:
         """Run passive, protocol, and optionally bounded active discovery."""
         normalized_target = normalize_mac(target_mac)
         adapters = await network.async_get_adapters(self._hass)
+        ipv4_networks = self._ipv4_networks(adapters)
+        if extra_subnet is not None and extra_subnet not in ipv4_networks:
+            ipv4_networks.append(extra_subnet)
+        self._report.enabled_networks = tuple(str(ip_net) for ip_net in ipv4_networks)
 
         self._add_dhcp_candidates()
         self._add_tracker_candidates()
-        await self._add_udp_candidates(adapters)
+        await self._add_udp_candidates(ipv4_networks)
         if deep:
-            self._add_subnet_candidates(adapters)
+            self._add_subnet_candidates(ipv4_networks)
 
         self._report.candidate_hosts = len(self._candidates)
         open_hosts = await self._async_find_open_dohome_ports(self._candidates)
@@ -150,7 +165,7 @@ class DoHomeDiscoveryEngine:
         _LOGGER.debug(
             "DoHome discovery completed: DHCP=%d trackers=%d broadcasts=%d "
             "UDP=%d candidates=%d scanned=%d TCP-open=%d probed=%d "
-            "rejected=%d found=%d",
+            "rejected=%d found=%d networks=%s scanned-networks=%s",
             self._report.dhcp_records,
             self._report.tracker_candidates,
             self._report.broadcast_targets,
@@ -161,6 +176,8 @@ class DoHomeDiscoveryEngine:
             self._report.probed_hosts,
             self._report.rejected_hosts,
             self._report.validated_devices,
+            self._report.enabled_networks,
+            self._report.scanned_networks,
         )
         return DiscoveryResult(devices, self._report)
 
@@ -238,12 +255,12 @@ class DoHomeDiscoveryEngine:
                 networks[str(ip_net)] = ip_net
         return list(networks.values())
 
-    async def _add_udp_candidates(self, adapters: list[dict[str, object]]) -> None:
+    async def _add_udp_candidates(self, networks: list[IPv4Network]) -> None:
         """Broadcast native DoHome discovery on every enabled IPv4 network."""
-        networks = self._ipv4_networks(adapters)
         targets = {str(ip_net.broadcast_address) for ip_net in networks}
         targets.add(GLOBAL_BROADCAST_ADDRESS)
         self._report.broadcast_targets = len(targets)
+        self._report.broadcast_targets_detail = tuple(sorted(targets))
 
         results = await asyncio.gather(
             *(self._async_broadcast(target) for target in sorted(targets))
@@ -276,10 +293,11 @@ class DoHomeDiscoveryEngine:
         )
         return responses
 
-    def _add_subnet_candidates(self, adapters: list[dict[str, object]]) -> None:
+    def _add_subnet_candidates(self, networks: list[IPv4Network]) -> None:
         """Add hosts from reasonably sized local networks for opt-in scanning."""
         remaining = MAX_TOTAL_SCAN_HOSTS
-        for ip_net in self._ipv4_networks(adapters):
+        scanned_networks: list[str] = []
+        for ip_net in networks:
             host_count = max(ip_net.num_addresses - 2, 0)
             if host_count > MAX_SCAN_HOSTS_PER_NETWORK or host_count > remaining:
                 self._report.skipped_networks += 1
@@ -292,7 +310,9 @@ class DoHomeDiscoveryEngine:
             for host in ip_net.hosts():
                 self._add_candidate(str(host), "deep_scan")
             self._report.scanned_hosts += host_count
+            scanned_networks.append(str(ip_net))
             remaining -= host_count
+        self._report.scanned_networks = tuple(scanned_networks)
 
     async def _async_find_open_dohome_ports(
         self, candidates: dict[str, set[str]]

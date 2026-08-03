@@ -1,5 +1,6 @@
 """Tests for layered local DoHome discovery."""
 
+from ipaddress import IPv4Network
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -104,6 +105,12 @@ async def test_deep_discovery_finds_tcp_only_lamp(hass):
         result = await DoHomeDiscoveryEngine(hass, probe).async_discover(deep=True)
 
     assert len(result.devices) == 1
+    assert result.report.enabled_networks == ("192.168.50.0/30",)
+    assert result.report.scanned_networks == ("192.168.50.0/30",)
+    assert result.report.broadcast_targets_detail == (
+        "192.168.50.3",
+        "255.255.255.255",
+    )
     assert result.report.scanned_hosts == 2
     assert result.report.tcp_open_hosts == 1
     probe.assert_awaited_once_with("192.168.50.2")
@@ -140,3 +147,32 @@ async def test_deep_discovery_skips_large_network(hass):
     assert result.report.scanned_hosts == 0
     assert result.report.skipped_networks == 1
     assert result.devices == {}
+
+
+async def test_discovery_includes_user_supplied_subnet(hass):
+    """A private subnet supplied in the config flow is included explicitly."""
+    with (
+        patch(
+            "custom_components.dohome_rgb_mac.discovery.dhcp.async_discovered_service_info",
+            create=True,
+            return_value=[],
+        ),
+        patch(
+            "custom_components.dohome_rgb_mac.discovery.network.async_get_adapters",
+            new=AsyncMock(return_value=[]),
+        ),
+        patch.object(
+            DoHomeDiscoveryEngine,
+            "_async_broadcast",
+            new=AsyncMock(return_value=[]),
+        ),
+    ):
+        result = await DoHomeDiscoveryEngine(hass, AsyncMock()).async_discover(
+            extra_subnet=IPv4Network("192.168.77.0/30")
+        )
+
+    assert result.report.enabled_networks == ("192.168.77.0/30",)
+    assert result.report.broadcast_targets_detail == (
+        "192.168.77.3",
+        "255.255.255.255",
+    )

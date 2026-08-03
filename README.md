@@ -50,8 +50,19 @@ Copy `custom_components/dohome_rgb_mac` to `/config/custom_components/dohome_rgb
 5. With MAC only, the integration checks the quick sources and verifies that the returned hardware MAC matches.
 6. If no lamp responds to MAC-only setup, it creates a MAC-only entry and waits for the next Home Assistant DHCP discovery for that MAC.
 7. Common forms (`AA:BB:CC:DD:EE:FF`, `aa-bb-cc-dd-ee-ff`, `aabbccddeeff`) are normalized by Home Assistant.
+8. **Optional IPv4 subnet:** if Home Assistant runs in a VM or container with a different detected network, enter the lamps' private subnet in CIDR notation (for example, `192.168.1.0/24`). It is added to native DoHome broadcasts and to deep TCP discovery. This helps diagnose virtual-network visibility, but it cannot bypass routing or VirtualBox NAT isolation.
 
 After each attempt, the form reports DHCP records, trackers, broadcasts, UDP responses, TCP candidates, rejections, and validated lights.
+
+### Using the discovery fields
+
+- **IP address or hostname:** leave this blank when you want the integration to find a lamp. Use it only when you already know the lamp's current address.
+- **MAC address:** optional, but recommended when you know it. Enter `AA:BB:CC:DD:EE:FF`, `aa-bb-cc-dd-ee-ff`, or `aabbccddeeff`; all formats are accepted.
+- **Optional IPv4 subnet:** normally leave this blank. If Home Assistant runs in a VirtualBox NAT network or does not show the lamps' LAN in the discovery report, enter the lamps' network in CIDR notation, such as `192.168.1.0/24`. Do not enter a single host address without `/24` (or the correct prefix).
+- **Quick automatic discovery:** start here. It reads local DHCP/tracker information and sends DoHome UDP broadcasts.
+- **Deep TCP discovery:** enable this with the optional subnet when quick discovery finds nothing. It tries TCP port `5555` on the subnet's usable addresses, with limits and timeouts. A `/24` scans up to 254 hosts.
+
+The subnet field is a discovery aid only. It does not change Home Assistant, VirtualBox, your router, or the lamp network configuration.
 
 The MAC is not exposed as a separate entity. It is registered as the device's network connection in the Device Registry.
 

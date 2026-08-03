@@ -50,8 +50,19 @@ Copia `custom_components/dohome_rgb_mac` a `/config/custom_components/dohome_rgb
 5. Con solo la MAC, la integración consulta las fuentes rápidas y verifica que la MAC de hardware devuelta coincida.
 6. Si ninguna lámpara responde al registro solo con MAC, se crea una entry solo con MAC que espera el próximo descubrimiento DHCP de Home Assistant para esa MAC.
 7. Los formatos habituales, como `AA:BB:CC:DD:EE:FF`, `aa-bb-cc-dd-ee-ff` y `aabbccddeeff`, se normalizan mediante Home Assistant.
+8. **Subred IPv4 opcional:** si Home Assistant está en una VM o contenedor y detecta una red diferente, introduce la subred privada de las lámparas en CIDR (por ejemplo, `192.168.1.0/24`). Se añadirá a los broadcasts DoHome nativos y a la detección TCP profunda. Esto ayuda a diagnosticar la visibilidad de la red virtual, pero no evita el enrutamiento ni el aislamiento NAT de VirtualBox.
 
 Después de cada intento, el formulario muestra registros DHCP, rastreadores, broadcasts, respuestas UDP, candidatos TCP, rechazos y lámparas validadas.
+
+### Cómo usar los campos de detección
+
+- **Dirección IP o nombre de host:** déjalo vacío cuando quieras que la integración localice la lámpara. Rellénalo solo si ya conoces su dirección actual.
+- **Dirección MAC:** es opcional, pero recomendable si la conoces. Introduce `AA:BB:CC:DD:EE:FF`, `aa-bb-cc-dd-ee-ff` o `aabbccddeeff`; se aceptan todos los formatos.
+- **Subred IPv4 opcional:** normalmente déjala vacía. Si Home Assistant se ejecuta en una red NAT de VirtualBox o el informe no muestra la LAN de las lámparas, introduce la red de las lámparas en notación CIDR, por ejemplo `192.168.1.0/24`. No introduzcas solo la IP de un dispositivo sin `/24` (o sin el prefijo correcto).
+- **Detección automática rápida:** empieza por aquí. Consulta DHCP/rastreadores locales y envía broadcasts UDP DoHome.
+- **Detección TCP profunda:** úsala junto con la subred opcional cuando la detección rápida no encuentre nada. Prueba el puerto TCP `5555` en las direcciones utilizables de la subred, con límites y tiempos de espera. Una `/24` examina hasta 254 hosts.
+
+El campo de subred sirve únicamente para la detección. No modifica Home Assistant, VirtualBox, el router ni la configuración de red de la lámpara.
 
 La MAC no se expone como entidad independiente. Se registra como conexión de red del dispositivo en el Device Registry.
 
