@@ -2,6 +2,10 @@
 
 Custom Home Assistant integration for compatible local DoHome RGB lights and strips. This repository is a fork of [mishamyrt/dohome_rgb](https://github.com/mishamyrt/dohome_rgb), retaining its MIT license and original credits.
 
+Languages: [English](README.md) · [Português do Brasil](README.pt-BR.md) · [Español](README.es.md)
+
+Read [about this project](ABOUT.md) for the motivation behind the fork.
+
 Its main difference is persistent network identity: it stores the lamp MAC address and accepts Home Assistant DHCP discovery updates to replace the last known IP address automatically. The original `dohome_rgb` and this `dohome_rgb_mac` integration use different domains, so they can be installed together while you test.
 
 ## Features
