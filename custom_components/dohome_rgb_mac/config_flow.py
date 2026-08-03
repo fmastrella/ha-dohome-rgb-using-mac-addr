@@ -10,7 +10,7 @@ import voluptuous as vol
 from dohome.api import discover
 from dohome.exc.base import DoHomeException
 from dohome.transport import UDPBroadcast
-from dohome.types.device import encode_device_id
+from dohome.types.device import DeviceType, encode_device_id
 from homeassistant.config_entries import ConfigEntry, ConfigFlow, OptionsFlow
 from homeassistant.core import callback
 from homeassistant.helpers.device_registry import format_mac
@@ -21,6 +21,7 @@ from .coordinator import DoHomeCoordinator
 
 _LOGGER = logging.getLogger(__name__)
 DISCOVERY_TIMEOUT = 5
+CONF_DISCOVER = "discover"
 
 
 def _normalize_mac(value: str | None) -> str | None:
@@ -63,6 +64,7 @@ class DoHomeRGBMacConfigFlow(ConfigFlow, domain=DOMAIN):
     def __init__(self) -> None:
         self._host: str | None = None
         self._info: dict[str, object] | None = None
+        self._discovered: dict[str, tuple[str, dict[str, object], str]] = {}
 
     @staticmethod
     async def _async_probe(host: str) -> dict[str, object]:
@@ -86,28 +88,80 @@ class DoHomeRGBMacConfigFlow(ConfigFlow, domain=DOMAIN):
         # Only devices that answer the DoHome broadcast are contacted. This is
         # protocol discovery, not a scan across addresses on the local network.
         for response in responses:
-            host = response["sta_ip"]
+            host = response.get("sta_ip")
+            if not isinstance(host, str) or not host:
+                continue
             try:
-                info = await self._async_probe(host)
+                async with asyncio.timeout(DISCOVERY_TIMEOUT):
+                    info = await self._async_probe(host)
             except (
                 TimeoutError,
                 DoHomeException,
                 OSError,
                 asyncio.IncompleteReadError,
+                ValueError,
             ):
                 continue
             if _mac_from_device_info(info) == mac:
                 return host, info
         return None
 
+    async def _async_discover_lights(self) -> int:
+        """Discover and validate compatible DoHome light devices on the LAN."""
+        transport = UDPBroadcast(read_timeout=2)
+        try:
+            async with asyncio.timeout(DISCOVERY_TIMEOUT):
+                responses = await discover(transport)
+        except (TimeoutError, OSError, ValueError) as err:
+            _LOGGER.debug("DoHome UDP discovery did not complete: %s", err)
+            return 0
+        finally:
+            transport.close()
+
+        self._discovered.clear()
+        for response in responses:
+            host = response.get("sta_ip")
+            if not isinstance(host, str) or not host:
+                continue
+            try:
+                async with asyncio.timeout(DISCOVERY_TIMEOUT):
+                    info = await self._async_probe(host)
+                hardware = info["hardware"]
+                mac = _mac_from_device_info(info)
+            except (
+                KeyError,
+                TimeoutError,
+                DoHomeException,
+                OSError,
+                asyncio.IncompleteReadError,
+                ValueError,
+            ):
+                continue
+            if not isinstance(hardware, dict) or mac is None:
+                continue
+            if hardware.get("type") not in DeviceType:
+                continue
+            try:
+                device_id = encode_device_id(hardware)
+            except (KeyError, ValueError):
+                continue
+            self._discovered[device_id] = (host, info, mac)
+        return len(self._discovered)
+
     @override
     async def async_step_user(self, user_input: dict[str, str] | None = None):
         """Request a reachable IP address or hostname."""
         errors: dict[str, str] = {}
         if user_input is not None:
+            if user_input.get(CONF_DISCOVER):
+                if await self._async_discover_lights():
+                    return await self.async_step_discovery()
+                errors["base"] = "no_devices_found"
             host = user_input.get(CONF_HOST, "").strip()
             provided_mac = _normalize_mac(user_input.get(CONF_MAC))
-            if not host and not user_input.get(CONF_MAC):
+            if user_input.get(CONF_DISCOVER):
+                pass
+            elif not host and not user_input.get(CONF_MAC):
                 errors["base"] = "missing_connection_details"
             elif user_input.get(CONF_MAC) and provided_mac is None:
                 errors["base"] = "invalid_mac"
@@ -148,9 +202,30 @@ class DoHomeRGBMacConfigFlow(ConfigFlow, domain=DOMAIN):
                 {
                     vol.Optional(CONF_HOST): str,
                     vol.Optional(CONF_MAC): str,
+                    vol.Optional(CONF_DISCOVER, default=False): bool,
                 }
             ),
             errors=errors,
+        )
+
+    async def async_step_discovery(self, user_input: dict[str, str] | None = None):
+        """Let the user select a validated DoHome light found by UDP."""
+        if user_input is not None:
+            selected = self._discovered.get(user_input["device"])
+            if selected is None:
+                return self.async_abort(reason="discovery_expired")
+            self._host, self._info, mac = selected
+            await self.async_set_unique_id(user_input["device"])
+            self._abort_if_unique_id_configured()
+            return self._async_create_config_entry(mac)
+
+        choices = {
+            device_id: f"{info['hardware']['type']} (…{mac[-5:]})"
+            for device_id, (_, info, mac) in self._discovered.items()
+        }
+        return self.async_show_form(
+            step_id="discovery",
+            data_schema=vol.Schema({vol.Required("device"): vol.In(choices)}),
         )
 
     async def async_step_mac(self, user_input: dict[str, str] | None = None):

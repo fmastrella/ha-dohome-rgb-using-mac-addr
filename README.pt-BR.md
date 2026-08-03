@@ -43,10 +43,11 @@ Copie `custom_components/dohome_rgb_mac` para `/config/custom_components/dohome_
 
 ## Configuração e descoberta do MAC
 
-1. Informe o IP ou hostname atual da lâmpada, ou somente o endereço MAC.
-2. Apenas com o MAC, a integração envia um broadcast UDP local do protocolo DoHome. Uma lâmpada compatível ligada responde com o IP atual; a integração valida o MAC de hardware retornado antes do cadastro.
-3. Se nenhuma lâmpada responder, é criada uma entry somente com MAC, que aguarda a próxima descoberta DHCP do Home Assistant para esse MAC.
-4. Encontre o MAC no roteador, no navegador DHCP do Home Assistant ou nos detalhes do dispositivo. Formatos comuns como `AA:BB:CC:DD:EE:FF`, `aa-bb-cc-dd-ee-ff` e `aabbccddeeff` são normalizados pelo Home Assistant.
+1. Informe o IP ou hostname atual da lâmpada, somente o endereço MAC, ou selecione **Descobrir lâmpadas DoHome na rede local**.
+2. A descoberta de rede opcional envia um único broadcast UDP local DoHome, valida cada resposta por TCP e lista apenas tipos de lâmpada DoHome compatíveis. Ela nunca faz uma varredura de IPs da rede.
+3. Apenas com o MAC, a integração usa a mesma descoberta UDP nativa e valida se o MAC de hardware retornado corresponde ao informado antes do cadastro.
+4. Se nenhuma lâmpada responder ao cadastro somente com MAC, é criada uma entry somente com MAC, que aguarda a próxima descoberta DHCP do Home Assistant para esse MAC.
+5. Encontre o MAC no roteador, no navegador DHCP do Home Assistant ou nos detalhes do dispositivo. Formatos comuns como `AA:BB:CC:DD:EE:FF`, `aa-bb-cc-dd-ee-ff` e `aabbccddeeff` são normalizados pelo Home Assistant.
 
 O MAC não é exposto como uma entidade separada. Ele é registrado como conexão de rede do dispositivo no Device Registry.
 

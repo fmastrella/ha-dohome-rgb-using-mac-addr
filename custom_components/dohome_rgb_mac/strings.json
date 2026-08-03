@@ -3,8 +3,13 @@
     "step": {
       "user": {
         "title": "Connect to DoHome light",
-        "description": "Enter the current IP address or hostname, or enter only a MAC address to locate an online DoHome light through local UDP discovery. If it cannot be found now, Home Assistant will wait for DHCP discovery.",
-        "data": {"host": "IP address or hostname (optional)", "mac_address": "MAC address (optional)"}
+        "description": "Enter the current IP address or hostname, enter only a MAC address, or select network discovery. Discovery sends one local DoHome UDP broadcast and lists only validated compatible lights.",
+        "data": {"host": "IP address or hostname (optional)", "mac_address": "MAC address (optional)", "discover": "Discover DoHome lights on the local network"}
+      },
+      "discovery": {
+        "title": "Select a DoHome light",
+        "description": "These compatible DoHome lights responded to local discovery. Select the light to add.",
+        "data": {"device": "Light"}
       },
       "mac": {
         "title": "MAC address required",
@@ -18,13 +23,15 @@
       "invalid_mac": "The MAC address is invalid",
       "unknown": "Unexpected error",
       "missing_connection_details": "Enter an IP address, hostname, or MAC address",
-      "missing_host": "Enter the current IP address or hostname"
+      "missing_host": "Enter the current IP address or hostname",
+      "no_devices_found": "No compatible DoHome light was found on the local network"
     },
     "abort": {
       "already_configured": "This device is already configured",
       "address_updated": "The device address was updated after DHCP discovery",
       "unknown_dhcp_device": "The DHCP device is not configured by this integration",
-      "invalid_dhcp_mac": "DHCP discovery did not provide a usable MAC address"
+      "invalid_dhcp_mac": "DHCP discovery did not provide a usable MAC address",
+      "discovery_expired": "The discovery results are no longer available. Run discovery again."
     }
   },
   "options": {

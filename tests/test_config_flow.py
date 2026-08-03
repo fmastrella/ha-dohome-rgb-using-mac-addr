@@ -1,8 +1,9 @@
 """Tests for manual setup and DHCP address changes."""
 
-from unittest.mock import AsyncMock, patch
+from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
+from dohome.types.device import DeviceType, encode_device_id
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.data_entry_flow import FlowResultType
 
@@ -68,6 +69,68 @@ async def test_manual_timeout_shows_clear_error(hass):
             result["flow_id"], user_input={CONF_HOST: "192.0.2.10"}
         )
     assert result["errors"]["base"] == "timeout"
+
+
+async def test_network_discovery_lists_validated_lights(hass):
+    """An explicit discovery only lists a DoHome device that passes TCP validation."""
+    info = {
+        "hardware": {
+            "mac": "AA:BB:CC:DD:EE:FF",
+            "type": DeviceType.RGBW_BULB,
+            "chip": "ESP",
+            "sid": "stable-sid",
+        }
+    }
+    transport = MagicMock()
+    with (
+        patch(
+            "custom_components.dohome_rgb_mac.config_flow.UDPBroadcast",
+            return_value=transport,
+        ),
+        patch(
+            "custom_components.dohome_rgb_mac.config_flow.discover",
+            new=AsyncMock(return_value=[{"sta_ip": "192.0.2.10"}]),
+        ),
+        patch(
+            "custom_components.dohome_rgb_mac.config_flow.DoHomeRGBMacConfigFlow._async_probe",
+            new=AsyncMock(return_value=info),
+        ),
+    ):
+        result = await hass.config_entries.flow.async_init(
+            DOMAIN, context={"source": "user"}
+        )
+        result = await hass.config_entries.flow.async_configure(
+            result["flow_id"], user_input={"discover": True}
+        )
+
+    assert result["type"] is FlowResultType.FORM
+    assert result["step_id"] == "discovery"
+    assert transport.close.called
+
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"],
+        user_input={"device": encode_device_id(info["hardware"])},
+    )
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert result["data"][CONF_HOST] == "192.0.2.10"
+    assert result["data"][CONF_MAC] == "AA:BB:CC:DD:EE:FF"
+
+
+async def test_network_discovery_reports_when_no_lamp_is_found(hass):
+    """An explicit discovery leaves the user on the form when nothing replies."""
+    with patch(
+        "custom_components.dohome_rgb_mac.config_flow.DoHomeRGBMacConfigFlow._async_discover_lights",
+        new=AsyncMock(return_value=0),
+    ):
+        result = await hass.config_entries.flow.async_init(
+            DOMAIN, context={"source": "user"}
+        )
+        result = await hass.config_entries.flow.async_configure(
+            result["flow_id"], user_input={"discover": True}
+        )
+
+    assert result["type"] is FlowResultType.FORM
+    assert result["errors"]["base"] == "no_devices_found"
 
 
 async def test_dhcp_new_address_updates_existing_entry(hass):

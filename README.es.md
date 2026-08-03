@@ -43,10 +43,11 @@ Copia `custom_components/dohome_rgb_mac` a `/config/custom_components/dohome_rgb
 
 ## Configuración y detección de MAC
 
-1. Introduce la IP o el nombre de host actual de la lámpara, o solo la dirección MAC.
-2. Con solo la MAC, la integración envía un broadcast UDP local del protocolo DoHome. Una lámpara compatible encendida responde con su IP actual; la integración valida la MAC de hardware devuelta antes del registro.
-3. Si ninguna lámpara responde, se crea una entry solo con MAC que espera el próximo descubrimiento DHCP de Home Assistant para esa MAC.
-4. Busca la MAC en el router, en el navegador DHCP de Home Assistant o en los detalles del dispositivo. Los formatos habituales, como `AA:BB:CC:DD:EE:FF`, `aa-bb-cc-dd-ee-ff` y `aabbccddeeff`, se normalizan mediante Home Assistant.
+1. Introduce la IP o el nombre de host actual de la lámpara, solo la dirección MAC, o selecciona **Descubrir lámparas DoHome en la red local**.
+2. La detección de red opcional envía un único broadcast UDP local DoHome, valida cada respuesta por TCP y muestra únicamente tipos de lámpara DoHome compatibles. Nunca realiza un escaneo de IP de toda la red.
+3. Con solo la MAC, la integración usa el mismo descubrimiento UDP nativo y verifica que la MAC de hardware devuelta coincida antes del registro.
+4. Si ninguna lámpara responde al registro solo con MAC, se crea una entry solo con MAC que espera el próximo descubrimiento DHCP de Home Assistant para esa MAC.
+5. Busca la MAC en el router, en el navegador DHCP de Home Assistant o en los detalles del dispositivo. Los formatos habituales, como `AA:BB:CC:DD:EE:FF`, `aa-bb-cc-dd-ee-ff` y `aabbccddeeff`, se normalizan mediante Home Assistant.
 
 La MAC no se expone como entidad independiente. Se registra como conexión de red del dispositivo en el Device Registry.
 
