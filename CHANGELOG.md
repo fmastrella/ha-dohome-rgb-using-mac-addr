@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.1
+
+- Fix Home Assistant manifest key ordering required by Hassfest.
+- Prepare the release metadata for HACS validation.
+
 ## 0.2.0
 
 - Add quick discovery using Home Assistant's official DHCP cache and existing device trackers.

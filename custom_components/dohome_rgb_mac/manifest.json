@@ -3,12 +3,12 @@
   "name": "DoHome RGB Using MAC Address",
   "codeowners": ["@fmastrella"],
   "config_flow": true,
+  "dependencies": ["dhcp", "network"],
+  "dhcp": [{"registered_devices": true}],
   "documentation": "https://github.com/fmastrella/ha-dohome-rgb-using-mac-addr",
   "integration_type": "device",
   "iot_class": "local_polling",
   "issue_tracker": "https://github.com/fmastrella/ha-dohome-rgb-using-mac-addr/issues",
-  "dependencies": ["dhcp", "network"],
   "requirements": ["dohome-api==2.2.1"],
-  "version": "0.2.0",
-  "dhcp": [{"registered_devices": true}]
+  "version": "0.2.1"
 }
