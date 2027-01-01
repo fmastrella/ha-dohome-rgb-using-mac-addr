@@ -9,7 +9,7 @@ from typing import Any, override
 from dohome.exc.base import DoHomeException
 from dohome.types.constants import KELVIN_MAX, KELVIN_MIN
 from dohome.types.device import DeviceType, encode_device_id
-from dohome.types.light import LightMode
+from dohome.types.light import LightMode, apply_brightness, dorgb_to_rgb, rgb_to_dorgb
 from homeassistant.components.light import (
     ATTR_BRIGHTNESS,
     ATTR_COLOR_TEMP_KELVIN,
@@ -26,6 +26,26 @@ from .const import CONF_MAC, DEFAULT_SCAN_INTERVAL, DOMAIN
 
 SCAN_INTERVAL = timedelta(seconds=DEFAULT_SCAN_INTERVAL)
 type DoHomeConfigEntry = ConfigEntry[DoHomeRuntimeData]
+
+
+def _normalize_rgb_state(
+    raw: tuple[int, int, int],
+    brightness: int,
+    previous: tuple[int, int, int] | None = None,
+) -> tuple[tuple[int, int, int], int]:
+    """Separate the DoHome API's scaled channels from color chromaticity."""
+    peak = max(raw)
+    if peak == 0:
+        return previous or (255, 255, 255), 0
+    level = max(1, round(peak * brightness / 255))
+    rgb = tuple(round(channel * 255 / peak) for channel in raw)
+    # At low output levels individual channels are quantized. Retain the
+    # last requested hue only if it reproduces the observed device channels.
+    if previous and max(previous) == 255 and brightness == 255:
+        projected = dorgb_to_rgb(apply_brightness(rgb_to_dorgb(previous), level))
+        if projected == raw:
+            rgb = previous
+    return rgb, level
 
 
 async def async_setup_entry(
@@ -84,10 +104,16 @@ class DoHomeLightEntity(LightEntity):
         if state["mode"] == LightMode.WHITE:
             self._attr_color_mode = ColorMode.COLOR_TEMP
             self._attr_color_temp_kelvin = state["temperature"]
+            self._attr_brightness = state["brightness"]
         else:
+            raw = state["color"]
+            previous = (
+                self._attr_rgb_color if self._attr_color_mode == ColorMode.RGB else None
+            )
+            self._attr_rgb_color, self._attr_brightness = _normalize_rgb_state(
+                raw, state["brightness"], previous
+            )
             self._attr_color_mode = ColorMode.RGB
-            self._attr_rgb_color = state["color"]
-        self._attr_brightness = state["brightness"]
         self._state_known = True
 
     @override
